@@ -7,10 +7,15 @@ import { fmtAgo, fmtTime } from "../lib/format";
 
 const EXAMPLES = [
   "Which vehicles entered after 10 pm yesterday?",
-  "How many Karnataka vehicles came in this week?",
+  "Any TN or MP vehicles today?",
+  "Which state comes most this week?",
+  "Busiest hour today",
+  "Average confidence by source",
+  "Passes with confidence below 80% that need review",
+  "Plates read by the VLM this week",
+  "Top 5 plates this month",
+  "Summarise today",
   "Vehicles seen more than 3 times in the last 7 days",
-  "Show passes that still need review",
-  "Any deny-list alerts today?",
   "Alert me when a Delhi vehicle enters after 10 pm",
 ];
 
@@ -69,6 +74,42 @@ function Results({ r, onSaveRule, saving }: { r: any; onSaveRule: (rule: any) =>
       </div>
     );
   }
+  if (r.kind === "stats") {
+    if (!r.groups?.length) return null;
+    const max = Math.max(...r.groups.map((g: any) => (r.metric === "avg_conf" ? g.avg_conf : g.count)));
+    return (
+      <div className="overflow-x-auto border border-line rounded" tabIndex={0} role="region" aria-label="Breakdown">
+        <table className="table-base">
+          <thead><tr><th className="capitalize">{r.group_by}</th><th>Passes</th><th className="w-1/3"><span className="sr-only">Share</span></th><th>Avg confidence</th><th>Need review</th></tr></thead>
+          <tbody>{r.groups.map((g: any) => (
+            <tr key={g.key}>
+              <td className="whitespace-nowrap">{r.group_by === "plate" ? <Plate display={g.label} size="sm" /> : g.label}</td>
+              <td className="tnum">{g.count} <span className="text-xs text-muted">({Math.round(g.share * 100)}%)</span></td>
+              <td><div className="h-2 bg-raised" aria-hidden><div className="h-full bg-brand" style={{ width: `${(100 * (r.metric === "avg_conf" ? g.avg_conf : g.count)) / (max || 1)}%` }} /></div></td>
+              <td className="tnum">{Math.round(g.avg_conf * 100)}%</td>
+              <td className="tnum">{g.review}</td>
+            </tr>))}</tbody>
+        </table>
+      </div>
+    );
+  }
+  if (r.kind === "summary") {
+    const f = r.facts;
+    return (
+      <details className="border border-line rounded px-3 py-2 text-sm">
+        <summary className="text-xs text-muted">{r.answered_by === "model" ? "Facts the model was given (from the database)" : "Facts from the database"}</summary>
+        <div className="mt-2 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-xs">
+          <div>Passes: <b className="tnum">{f.passes}</b>, different plates <b className="tnum">{f.different_plates}</b></div>
+          <div>Need review: <b className="tnum">{f.needs_review}</b>, invalid format <b className="tnum">{f.invalid_format}</b></div>
+          {[["By decision", f.by_decision], ["By direction", f.by_direction], ["By state", f.by_state], ["By camera", f.by_camera],
+            ["By source", f.by_source], ["By escalation", f.by_escalation_reason]].map(([l, xs]: any) => xs?.length ? (
+            <div key={l}>{l}: {xs.map((x: any) => `${x.value} ${x.passes}`).join(", ")}</div>) : null)}
+          {f.busiest_hours_ist?.length > 0 && <div>Busiest hours: {f.busiest_hours_ist.map((x: any) => `${x.hour} (${x.passes})`).join(", ")}</div>}
+          {f.most_frequent_vehicles?.length > 0 && <div>Frequent: {f.most_frequent_vehicles.map((x: any) => `${x.plate} (${x.passes})`).join(", ")}</div>}
+        </div>
+      </details>
+    );
+  }
   if (r.kind === "monitor") {
     return (
       <div className="space-y-3">
@@ -93,7 +134,11 @@ export default function Ask() {
   const input = useRef<HTMLInputElement>(null);
 
   const loadRules = () => api<any[]>("/assistant/rules").then(setRules).catch(() => setRules([]));
-  useEffect(() => { assistantStatus().then(setStatus); loadRules(); }, []);
+  useEffect(() => {
+    assistantStatus().then(setStatus); loadRules();
+    const q = new URLSearchParams(location.search).get("q");   // handed over from Search passes
+    if (q) ask(q);
+  }, []);
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns]);
 
   const ask = async (q: string, e?: FormEvent) => {
@@ -131,7 +176,7 @@ export default function Ask() {
               <div className="flex flex-wrap gap-2">
                 {EXAMPLES.map((x) => <button key={x} className="btn-ghost !py-1.5 text-sm text-left" onClick={() => ask(x)}>{x}</button>)}
               </div>
-              <p className="text-xs text-muted mt-3">You can name a plate (full or partial), a state, entering or leaving, a camera, a day, a time of day, review status, or a number of visits.</p>
+              <p className="text-xs text-muted mt-3">Every column can be used: plate (full or partial), state, date and time of day, camera, entering or leaving, decision, source (OCR, VLM, fused, operator), confidence, escalation reason, valid or invalid format, frames fused and reviewer. Ask for a breakdown ("by camera", "busiest hour", "top 5 plates") or a summary ("summarise this week").</p>
             </Card>
           )}
           {turns.map((t, i) => (

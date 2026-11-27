@@ -111,17 +111,27 @@ Settings → Fallback → *OpenAI-compatible VLM*, then **Save & test**.
   the crop under several transforms and votes). It is **not** a VLM and every event says which reader was used.
 
 ### Ask in plain language
-**Ask the records** takes questions such as *"Which Karnataka vehicles entered after 10 pm yesterday?"*,
-*"Vehicles seen more than 3 times this week"* or *"When was KA 03 HF 7333 last seen?"*. The question is turned
-into a validated search; the database answers it and the reply is written from the returned rows, so the
-model cannot invent a vehicle. Each answer shows how the question was understood.
+**Ask the records** answers questions about the stored passes. Three kinds of question:
 
-* **Offline parser** (default): no model needed. Understands plates (full or partial), states, Bharat series,
-  entering or leaving, cameras, dates, times of day, review status and visit counts.
-* **Vision-language model**: Settings, Assistant. Any OpenAI-compatible chat model (vLLM on the GPU node, or
-  Ollama on a laptop). It translates questions and answers **Ask about this image** on evidence crops and sample
-  photos. Unlimited-OCR is trained to transcribe, not to converse, so use a general VLM such as Qwen2.5-VL here.
-  If the model fails, the offline parser answers and the page says so.
+* **Searches over every column**: plate (full or partial), state (several at once: *"any TN or MP vehicles on
+  27th November?"*), date and time of day, camera, entering or leaving, decision, source (primary OCR, VLM, local
+  re-reader, fused frames, operator), confidence (*"below 80%"*), escalation reason (*"format violations"*), valid or
+  invalid format, frames fused and reviewer (*"reviewed by admin"*).
+* **Statistics**: *"Which state comes most this week?"*, *"busiest hour today"*, *"passes per camera"*,
+  *"average confidence by source"*, *"top 5 plates this month"*, *"entries vs exits"*.
+* **Anything else**: *"Summarise today"*, *"anything unusual?"*. The app builds a fact sheet from the database
+  (totals, breakdowns, busiest hours, frequent vehicles, latest passes); with a model connected, the model writes
+  the answer from that sheet only, and the sheet is shown under the answer.
+
+The question is turned into a validated search; the database answers it and the reply is written from the
+returned rows, so nothing is invented. Each answer shows how it was understood. When a model is connected, every
+field it proposes must be backed by words in the question (small models tend to fill in filters nobody asked for);
+unsupported fields are dropped. **Search passes** has the same parser in its *Describe what you are looking for*
+box, which fills the filters for you.
+
+* **Offline parser** (default without Ollama): no model needed; understands all of the above.
+* **Vision-language model**: set up automatically by `./run.sh` when Ollama is installed, or in Settings,
+  Assistant. It also answers **Ask about this image** on evidence crops and sample photos.
 * **Watch rules**: *"Alert me when a Delhi vehicle enters after 10 pm"* proposes a rule; once saved, every new
   pass is checked and a match raises an alert on the Watchlist page.
 
@@ -148,7 +158,7 @@ Train/fine-tune YOLOv8n on your plate boxes, `pip install ultralytics`, and star
 
 ## Tests
 ```bash
-pytest -q        # 71 tests: grammar, router, fusion, fallback, tracker, pipeline, API/RBAC/audit, samples, assistant
+pytest -q        # 100 tests: grammar, router, fusion, fallback, tracker, pipeline, API/RBAC/audit, samples, assistant
 ```
 
 ## Design decisions beyond the report

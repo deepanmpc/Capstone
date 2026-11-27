@@ -14,52 +14,42 @@ from api import audit
 from api.security import Principal, require
 from api.state import RT, TRACE_DIR, event_to_dict
 from lpr import grammar
-from store.models import CROP_DIR, Alert, Event, Review, SessionLocal
+from api import filters as F
+from store.models import CROP_DIR, Alert, Event, Review, SessionLocal, engine
 
 router = APIRouter(tags=["events"])
 STATUSES = {"accepted_fast", "fallback_resolved", "review_pending", "operator_corrected"}
 
 
-def apply_filters(q, plate: str | None, start: datetime | None, end: datetime | None, camera: str | None,
-                  status: str | None, source: str | None, direction: str | None = None, state: str | None = None):
-    if plate:
-        pn = grammar.normalise(plate)
-        if pn:
-            q = q.filter(Event.plate.contains(pn))
-    if start:
-        q = q.filter(Event.first_seen >= start)
-    if end:
-        q = q.filter(Event.first_seen <= end)
-    if camera:
-        q = q.filter(Event.camera_id == camera)
-    if status:
-        sts = [s for s in status.split(",") if s in STATUSES]
-        if sts:
-            q = q.filter(Event.status.in_(sts))
-    if source:
-        q = q.filter(Event.source == source)
-    if direction:
-        q = q.filter(Event.direction == direction)
-    if state:
-        q = q.filter(Event.state_code == state.upper())
-    return q
+def filter_params(plate: str | None = Query(None, max_length=20), start: datetime | None = Query(None, alias="from"),
+                  end: datetime | None = Query(None, alias="to"), camera: str | None = None, status: str | None = None,
+                  source: str | None = None, direction: str | None = None, state: str | None = None,
+                  reason: str | None = None, format: str | None = None,
+                  conf_min: float | None = Query(None, ge=0, le=1), conf_max: float | None = Query(None, ge=0, le=1),
+                  valid: bool | None = None, readings_min: int | None = Query(None, ge=0), readings_max: int | None = Query(None, ge=0),
+                  reviewed_by: str | None = Query(None, max_length=64),
+                  hour_from: int | None = Query(None, ge=0, le=24), hour_to: int | None = Query(None, ge=0, le=24)) -> F.Filters:
+    """Every column of a pass, as query parameters. Lists are comma-separated (state=TN,MP)."""
+    return F.from_params(plate, start, end, camera, status, source, direction, state, reason, format, conf_min, conf_max,
+                         valid, readings_min, readings_max, reviewed_by, hour_from, hour_to)
+
+
+def apply_filters(q, f: F.Filters):
+    return F.apply(q, f, engine.dialect.name)
 
 
 @router.get("/events")
-def search_events(plate: str | None = Query(None, max_length=20), start: datetime | None = Query(None, alias="from"),
-                  end: datetime | None = Query(None, alias="to"), camera: str | None = None, status: str | None = None,
-                  source: str | None = None, direction: str | None = None, state: str | None = None,
-                  limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
-                  sort: str = Query("-first_seen", pattern="^-?(first_seen|confidence|plate)$"),
+def search_events(f: F.Filters = Depends(filter_params), limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0),
+                  sort: str = Query("-first_seen", pattern="^-?(first_seen|confidence|plate|n_readings)$"),
                   p: Principal = Depends(require("viewer"))):
     with SessionLocal() as db:
-        q = apply_filters(db.query(Event), plate, start, end, camera, status, source, direction, state)
+        q = apply_filters(db.query(Event), f)
         total = q.count()
         col = getattr(Event, sort.lstrip("-"))
         q = q.order_by(col.desc() if sort.startswith("-") else col.asc())
         items = [event_to_dict(e) for e in q.offset(offset).limit(limit).all()]
-        if plate:
-            audit.write(db, p.username, "search", plate[:20], {"total": total})
+        if f.plate:
+            audit.write(db, p.username, "search", f.plate[:20], {"total": total})
         return {"total": total, "items": items, "limit": limit, "offset": offset}
 
 

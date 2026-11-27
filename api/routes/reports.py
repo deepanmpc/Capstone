@@ -11,7 +11,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import func
 
 from api import audit
-from api.routes.events import apply_filters
+from api.routes.events import apply_filters, filter_params
 from api.security import Principal, require
 from api.state import RT, event_to_dict
 from lpr import grammar
@@ -104,16 +104,14 @@ def repeat_visits(min_visits: int | None = Query(None, ge=2, le=1000), days: int
 
 
 @router.get("/export.csv")
-def export_csv(plate: str | None = None, start: datetime | None = Query(None, alias="from"),
-               end: datetime | None = Query(None, alias="to"), camera: str | None = None, status: str | None = None,
-               p: Principal = Depends(require("admin"))):
+def export_csv(f=Depends(filter_params), p: Principal = Depends(require("admin"))):
     with SessionLocal() as db:
-        q = apply_filters(db.query(Event), plate, start, end, camera, status, None)
+        q = apply_filters(db.query(Event), f)
         n = q.count()
         if n > 50000:
             raise HTTPException(413, f"{n} rows exceeds the 50,000 export cap - narrow the filters")
         rows = q.order_by(Event.first_seen.desc()).all()
-        audit.write(db, p.username, "export_csv", "", {"rows": n, "plate": plate, "status": status, "camera": camera})
+        audit.write(db, p.username, "export_csv", "", {"rows": n, "plate": f.plate, "status": f.statuses, "camera": f.cameras})
         buf = io.StringIO()
         w = csv.writer(buf, lineterminator="\r\n")
         w.writerow(["event_id", "plate", "plate_display", "format", "state", "status", "source", "route_reason",
