@@ -10,6 +10,7 @@ import Login from "./pages/Login";
 const Overview = lazy(() => import("./pages/Overview"));
 const Live = lazy(() => import("./pages/Live"));
 const Recognize = lazy(() => import("./pages/Recognize"));
+const Ask = lazy(() => import("./pages/Ask"));
 const Events = lazy(() => import("./pages/Events"));
 const Review = lazy(() => import("./pages/Review"));
 const Watchlist = lazy(() => import("./pages/Watchlist"));
@@ -63,7 +64,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
     if (m.type === "alert") {
       const a = m.alert;
       toast({
-        tone: "bad", title: `${a.list_type === "deny" ? "Deny-list" : "Watch-list"} vehicle at ${a.camera_name}`,
+        tone: "bad", title: `${a.list_type === "deny" ? "Deny-list vehicle" : a.list_type === "rule" ? "Watch rule matched" : "Watch-list vehicle"} at ${a.camera_name}`,
         body: <div className="flex flex-col gap-2 mt-1"><Plate display={a.plate_display} size="md" /><span>{a.note || "No note"}</span>
           <button className="btn-ghost !py-1 self-start" onClick={() => setEventId(a.event_id)}>Open evidence</button></div>,
       });
@@ -86,6 +87,7 @@ function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
             <Route path="/" element={<Overview />} />
             <Route path="/live" element={<Live />} />
             <Route path="/recognize" element={guard("operator", <Recognize />)} />
+            <Route path="/ask" element={<Ask />} />
             <Route path="/events" element={<Events />} />
             <Route path="/review" element={guard("operator", <Review />)} />
             <Route path="/watchlist" element={guard("operator", <Watchlist />)} />

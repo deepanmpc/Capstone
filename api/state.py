@@ -241,6 +241,10 @@ def persist_event(ev: dict, camera_id: str, first_seen: datetime | None = None, 
                            "list_type": w.list_type, "note": w.note, "camera_id": camera_id,
                            "camera_name": out["camera_name"], "created_at": a.created_at.isoformat()})
         out["watch"] = [w.list_type for w in hits]
+        from api.routes.assistant import check_rules   # natural-language watch rules
+        alerts += check_rules(db, e)
+        if any(a["list_type"] == "rule" for a in alerts):
+            out["watch"] = out["watch"] + ["rule"]
     RT.broadcast({"type": "event", "event": out})
     for a in alerts:
         RT.metrics["alerts"] += 1

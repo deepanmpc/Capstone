@@ -8,8 +8,8 @@ import { plateFormat } from "../lib/plate";
 import { fmtAgo, fmtTime } from "../lib/format";
 import { useWs } from "../lib/ws";
 
-const LIST_TONE: Record<string, string> = { deny: "bad", watch: "warn", allow: "ok" };
-const LIST_LABEL: Record<string, string> = { deny: "Deny", watch: "Watch", allow: "Allow" };
+const LIST_TONE: Record<string, string> = { deny: "bad", watch: "warn", allow: "ok", rule: "info" };
+const LIST_LABEL: Record<string, string> = { deny: "Deny", watch: "Watch", allow: "Allow", rule: "Watch rule" };
 // loose Indian plate shapes: standard, Delhi category, BH series
 
 function norm(s: string) {

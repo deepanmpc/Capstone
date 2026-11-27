@@ -90,7 +90,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
         <h1 className="text-[22px] font-semibold leading-tight">{title}</h1>
         {subtitle && <p className="text-sm text-muted mt-1 max-w-2xl">{subtitle}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center gap-2 max-w-full min-w-0">{actions}</div>}
     </div>
   );
 }
@@ -148,10 +148,10 @@ export function Segmented<T extends string>({ value, onChange, options, size = "
   value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; title?: string }[]; size?: "sm" | "md"; label?: string;
 }) {
   return (
-    <div className="inline-flex border border-line rounded bg-surface" role="group" aria-label={label}>
+    <div className="inline-flex max-w-full overflow-x-auto border border-line rounded bg-surface" role="group" aria-label={label}>
       {options.map((o, i) => (
         <button key={o.value} type="button" aria-pressed={value === o.value} title={o.title} onClick={() => onChange(o.value)}
-          className={clsx("font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10",
+          className={clsx("shrink-0 whitespace-nowrap font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10",
             size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm", i > 0 && "border-l border-line",
             value === o.value ? "bg-ink text-bg" : "text-muted hover:text-ink hover:bg-raised")}>
           {o.label}

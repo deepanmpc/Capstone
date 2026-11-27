@@ -97,6 +97,21 @@ Settings → Fallback → *OpenAI-compatible VLM*, then **Save & test**.
 * **No GPU at all:** the default *local multi-view re-reader* keeps the hybrid pipeline working end-to-end (it re-reads
   the crop under several transforms and votes). It is **not** a VLM and every event says which reader was used.
 
+### Ask in plain language
+**Ask the records** takes questions such as *"Which Karnataka vehicles entered after 10 pm yesterday?"*,
+*"Vehicles seen more than 3 times this week"* or *"When was KA 03 HF 7333 last seen?"*. The question is turned
+into a validated search; the database answers it and the reply is written from the returned rows, so the
+model cannot invent a vehicle. Each answer shows how the question was understood.
+
+* **Offline parser** (default): no model needed. Understands plates (full or partial), states, Bharat series,
+  entering or leaving, cameras, dates, times of day, review status and visit counts.
+* **Vision-language model**: Settings, Assistant. Any OpenAI-compatible chat model (vLLM on the GPU node, or
+  Ollama on a laptop). It translates questions and answers **Ask about this image** on evidence crops and sample
+  photos. Unlimited-OCR is trained to transcribe, not to converse, so use a general VLM such as Qwen2.5-VL here.
+  If the model fails, the offline parser answers and the page says so.
+* **Watch rules**: *"Alert me when a Delhi vehicle enters after 10 pm"* proposes a rule; once saved, every new
+  pass is checked and a match raises an alert on the Watchlist page.
+
 ### Real photos and videos (sample library)
 `samples/photos` feeds the Recognition lab's **Real photos** tab (read one, or **Test all photos** for a scored run);
 `samples/videos` feeds the **Entry gate (recorded clips)** camera, which plays every clip at real speed like a live
@@ -120,7 +135,7 @@ Train/fine-tune YOLOv8n on your plate boxes, `pip install ultralytics`, and star
 
 ## Tests
 ```bash
-pytest -q        # 46 tests: grammar, router, fusion, fallback/circuit breaker, tracker, pipeline, API/RBAC/audit
+pytest -q        # 71 tests: grammar, router, fusion, fallback, tracker, pipeline, API/RBAC/audit, samples, assistant
 ```
 
 ## Design decisions beyond the report

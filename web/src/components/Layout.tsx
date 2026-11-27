@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import {
-  ClipboardCheck, FileSearch, FlaskConical, LayoutList, LogOut, Menu, Moon, Radio, ScanLine, ScrollText, Settings,
+  ClipboardCheck, FileSearch, MessageSquareText, FlaskConical, LayoutList, LogOut, Menu, Moon, Radio, ScanLine, ScrollText, Settings,
   ShieldAlert, Sun, Table2, Volume2, VolumeX, X,
 } from "lucide-react";
 import { ReactNode, useEffect, useRef, useState } from "react";
@@ -15,6 +15,7 @@ const NAV: { section: string; items: NavItem[] }[] = [
   { section: "At the gate", items: [
     { to: "/", label: "Overview", icon: LayoutList, role: "viewer" },
     { to: "/live", label: "Live camera", icon: Radio, role: "viewer" },
+    { to: "/ask", label: "Ask the records", icon: MessageSquareText, role: "viewer" },
     { to: "/review", label: "Review queue", icon: ClipboardCheck, role: "operator", badge: "review" },
     { to: "/watchlist", label: "Watchlist and alerts", icon: ShieldAlert, role: "operator", badge: "alerts" },
   ] },
@@ -94,7 +95,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                       <span className="flex-1">{n.label}</span>
                       {badge > 0 && (
                         <span className={clsx("min-w-[20px] px-1 text-xs font-semibold tnum text-center rounded-[3px]",
-                          n.badge === "alerts" ? "bg-bad text-white" : "border border-warn text-warn bg-surface")}
+                          n.badge === "alerts" ? "bg-bad text-surface" : "border border-warn text-warn bg-surface")}
                           aria-label={`${badge} ${n.badge === "alerts" ? "open alerts" : "waiting"}`}>{badge}</span>
                       )}
                     </>)}

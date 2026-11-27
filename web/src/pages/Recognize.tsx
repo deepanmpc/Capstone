@@ -7,6 +7,7 @@ import { DragEvent, useEffect, useRef, useState } from "react";
 import { useApp } from "../App";
 import { DecisionFlow } from "../components/EventDrawer";
 import { PhotoLibrary, VideoLibrary } from "../components/SampleLibrary";
+import AskImage from "../components/AskImage";
 import { Card, CharConf, Chip, ConfBar, Empty, PageHeader, Plate, ReasonChip, Segmented, SourceChip, Spinner, StatusChip, Switch, useToast } from "../components/ui";
 import { api, EventItem } from "../lib/api";
 import { fmtTime, ms, REASON_META } from "../lib/format";
@@ -60,6 +61,7 @@ function ImageResult({ r }: { r: any }) {
           {r.event && <div className="px-5 pb-5 -mt-1"><button className="btn-ghost text-xs !py-1.5" onClick={() => openEvent(r.event.id)}>Open the stored event</button></div>}
         </Card>
         <Card title="Decision path"><DecisionFlow best={b} /></Card>
+        {(r.event || r.sample) && <Card title="Ask about this image" subtitle={r.event ? "Uses the stored evidence crop" : "Uses the sample photo"}><AskImage eventId={r.event?.id} sample={r.event ? undefined : r.sample?.name} /></Card>}
         {r.candidates.length > 1 && (
           <Card title="Detector candidates" subtitle="Each region is read; the best valid, most confident one wins" pad={false}>
             <table className="table-base"><thead><tr><th>#</th><th>Source</th><th>Score</th><th>Read</th><th>Valid</th><th>OCR conf</th></tr></thead>

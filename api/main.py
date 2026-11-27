@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from api.routes import admin, auth, evaluation, events, ingest, reports, samples
+from api.routes import admin, assistant, auth, evaluation, events, ingest, reports, samples
 from api.security import decode, hash_password
 from api.state import RT, ensure_camera
 from lpr.config import PIPELINE_VERSION
@@ -108,7 +108,7 @@ async def val_exc(request: Request, exc: RequestValidationError):
 
 
 API = "/api/v1"
-for r in (auth.router, events.router, ingest.router, admin.router, reports.router, evaluation.router, samples.router):
+for r in (auth.router, events.router, ingest.router, admin.router, reports.router, evaluation.router, samples.router, assistant.router):
     app.include_router(r, prefix=API)
 
 

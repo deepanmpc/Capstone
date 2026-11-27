@@ -6,6 +6,7 @@ import { api, EventDetail } from "../lib/api";
 import { fmtTime, ms, REASON_META, SOURCE_META, STATUS_META } from "../lib/format";
 import { useWs } from "../lib/ws";
 import { AuthImg, CharConf, Chip, ConfBar, Drawer, Modal, Plate, ReasonChip, SourceChip, Spinner, StatusChip, useToast } from "./ui";
+import AskImage from "./AskImage";
 
 export function DecisionFlow({ best, thresholds }: { best: any; thresholds?: any }) {
   if (!best) return null;
@@ -89,7 +90,7 @@ export default function EventDrawer({ id, onClose }: { id: string | null; onClos
           <dl className="card grid grid-cols-2 sm:grid-cols-4 text-sm [&>div]:px-4 [&>div]:py-2.5 [&>div+div]:border-l [&>div]:border-line">
             {[{ l: "First seen (IST)", v: fmtTime(ev.first_seen) }, { l: "Camera", v: ev.camera_name }, { l: "Direction", v: ev.direction },
               { l: "Readings fused", v: `${ev.n_readings}` }].map((x) => (
-              <div key={x.l}><dt className="text-xs text-muted">{x.l}</dt><dd className="font-medium mt-0.5 capitalize truncate">{x.v}</dd></div>
+              <div key={x.l}><dt className="text-xs text-muted">{x.l}</dt><dd className={clsx("font-medium mt-0.5 truncate", x.l === "Direction" && "capitalize")}>{x.v}</dd></div>
             ))}
           </dl>
 
@@ -131,6 +132,13 @@ export default function EventDrawer({ id, onClose }: { id: string | null; onClos
               </div>
             ) : <div className="rounded border border-dashed border-line p-6 text-sm text-muted text-center">Evidence purged {ev.crop_purged_at ? `on ${fmtTime(ev.crop_purged_at)}` : ""} under the retention policy. Text record retained.</div>}
           </section>
+
+          {ev.has_crop && (
+            <section>
+              <h3 className="h-title mb-3">Ask about this image</h3>
+              <AskImage eventId={ev.id} />
+            </section>
+          )}
 
           <section>
             <h3 className="h-title mb-3">Why this result</h3>

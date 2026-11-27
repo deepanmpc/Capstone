@@ -23,6 +23,18 @@ class FallbackConfig:
 
 
 @dataclass
+class AssistantConfig:
+    # rules: offline keyword parser only. openai_compatible: a chat / vision model translates questions and
+    # answers visual questions. Unlimited-OCR is tuned for transcription; for conversation use a general
+    # vision-language model (for example Qwen2.5-VL served by vLLM or Ollama).
+    provider: str = os.environ.get("LPR_ASSISTANT_PROVIDER", "rules")
+    base_url: str = os.environ.get("LPR_ASSISTANT_URL", os.environ.get("LPR_VLM_URL", "http://localhost:11434/v1"))
+    model: str = os.environ.get("LPR_ASSISTANT_MODEL", "qwen2.5vl:3b")
+    api_key: str = os.environ.get("LPR_ASSISTANT_KEY", "")
+    timeout_s: float = 20.0
+
+
+@dataclass
 class Thresholds:
     tau: float = 0.85            # primary OCR acceptance (τ)
     tau_v: float = 0.80          # fallback acceptance (τ_v)
@@ -36,6 +48,7 @@ class Thresholds:
 class Settings:
     thresholds: Thresholds = field(default_factory=Thresholds)
     fallback: FallbackConfig = field(default_factory=FallbackConfig)
+    assistant: AssistantConfig = field(default_factory=AssistantConfig)
     enhance: bool = True          # A2: rectification + enhancement
     grammar: bool = True          # A3: grammar validation + correction
     strict_hsrp: bool = True      # 2-digit RTO + 4-digit number (HSRP); False accepts legacy 1-4 digit numbers
@@ -49,8 +62,9 @@ class Settings:
 
     def as_dict(self, redact: bool = True) -> dict:
         d = asdict(self)
-        if redact and d["fallback"].get("api_key"):
-            d["fallback"]["api_key"] = "********"
+        for k in ("fallback", "assistant"):
+            if redact and d[k].get("api_key"):
+                d[k]["api_key"] = "********"
         return d
 
     @classmethod
@@ -68,11 +82,12 @@ class Settings:
                 for k, val in v.items():
                     if hasattr(self.thresholds, k):
                         setattr(self.thresholds, k, type(getattr(self.thresholds, k))(val))
-            elif f.name == "fallback":
+            elif f.name in ("fallback", "assistant"):
+                target = getattr(self, f.name)
                 for k, val in v.items():
                     if k == "api_key" and val == "********":
                         continue
-                    if hasattr(self.fallback, k):
-                        setattr(self.fallback, k, type(getattr(self.fallback, k))(val))
+                    if hasattr(target, k):
+                        setattr(target, k, type(getattr(target, k))(val))
             else:
                 setattr(self, f.name, type(getattr(self, f.name))(v))

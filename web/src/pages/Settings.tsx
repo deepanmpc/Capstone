@@ -7,10 +7,11 @@ import { ReactNode, useCallback, useEffect, useState } from "react";
 import { useApp } from "../App";
 import { Card, Chip, Empty, Field, Modal, PageHeader, Segmented, Spinner, Switch, useToast } from "../components/ui";
 import { api } from "../lib/api";
+import { resetAssistantStatus } from "../components/AskImage";
 import { fmtTime, ms } from "../lib/format";
 import { useWs } from "../lib/ws";
 
-type Tab = "pipeline" | "fallback" | "cameras" | "users" | "data";
+type Tab = "pipeline" | "fallback" | "assistant" | "cameras" | "users" | "data";
 
 function Slider({ label, value, onChange, min = 0.5, max = 0.99, step = 0.01, hint }: {
   label: string; value: number; onChange: (v: number) => void; min?: number; max?: number; step?: number; hint?: ReactNode;
@@ -167,6 +168,59 @@ function FallbackTab({ s, set, save, saving }: { s: any; set: (f: (d: any) => an
 
 /* ------------------------------------------------------------------------------- cameras */
 const EMPTY_CAM = { id: "", name: "", location: "", kind: "rtsp", source: "", line_frac: 0.55, enabled: true };
+
+function AssistantTab({ s, save, saving }: { s: any; save: (part: any) => Promise<void>; saving: boolean }) {
+  const [f, setF] = useState<any>(s.assistant);
+  const [result, setResult] = useState<any>(null);
+  const [testing, setTesting] = useState(false);
+  const set = (k: string, v: any) => setF((d: any) => ({ ...d, [k]: v }));
+  const saveTest = async () => {
+    await save({ assistant: f });
+    resetAssistantStatus();
+    setTesting(true); setResult(null);
+    try { setResult(await api("/assistant/test", { method: "POST" })); } catch (e: any) { setResult({ ok: false, error: e.message }); }
+    finally { setTesting(false); }
+  };
+  return (
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px] items-start">
+      <Card title="Natural-language assistant" subtitle="Used by Ask the records and by Ask about this image.">
+        <div className="space-y-4">
+          <fieldset className="space-y-2">
+            <legend className="label">How questions are understood</legend>
+            {[{ id: "rules", t: "Offline parser", d: "Works without any model. Understands plates, states, entering or leaving, cameras, dates, times of day, review status and visit counts. Cannot answer questions about images." },
+              { id: "openai_compatible", t: "Vision-language model (OpenAI-compatible)", d: "A chat model turns questions into a search and answers questions about evidence images. Its output is validated before use, and the offline parser takes over if it fails." }].map((o) => (
+              <label key={o.id} className={clsx("flex gap-3 border rounded p-3", f.provider === o.id ? "border-brand bg-brand/5" : "border-line hover:bg-raised")}>
+                <input type="radio" name="assistant-provider" className="mt-1 accent-[rgb(var(--brand))]" checked={f.provider === o.id} onChange={() => set("provider", o.id)} />
+                <span><span className="text-sm font-medium block">{o.t}</span><span className="text-xs text-muted">{o.d}</span></span>
+              </label>
+            ))}
+          </fieldset>
+          {f.provider === "openai_compatible" && (
+            <div className="grid sm:grid-cols-2 gap-3">
+              <Field label="Base URL" hint="vLLM on the GPU node: http://gpu-node:8000/v1. Ollama on a laptop: http://localhost:11434/v1"><input className="input font-mono text-xs" value={f.base_url} onChange={(e) => set("base_url", e.target.value)} /></Field>
+              <Field label="Model" hint="A general vision-language model, e.g. qwen2.5vl:3b (Ollama) or Qwen/Qwen2.5-VL-3B-Instruct (vLLM)"><input className="input font-mono text-xs" value={f.model} onChange={(e) => set("model", e.target.value)} /></Field>
+              <Field label="API key" hint="Leave as shown to keep the saved key"><input type="password" className="input font-mono text-xs" value={f.api_key} onChange={(e) => set("api_key", e.target.value)} autoComplete="off" /></Field>
+              <NumberField label="Timeout (seconds)" value={f.timeout_s} min={2} max={120} step={1} onChange={(v) => set("timeout_s", v)} />
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-3">
+            <button className="btn-primary" disabled={saving || testing} onClick={saveTest}>{(saving || testing) && <Spinner />}Save and test</button>
+            {result && (result.ok
+              ? <span className="text-sm text-ok">{result.parser === "model" ? `Model answered in ${Math.round(result.latency_ms)} ms: ${result.understood.join(", ")}` : result.detail}</span>
+              : <span className="text-sm text-bad">{result.error}</span>)}
+          </div>
+        </div>
+      </Card>
+      <Card title="Which model?">
+        <div className="text-sm text-muted space-y-2">
+          <p>Unlimited-OCR, the fallback reader in the report, is trained to transcribe text. It is the right tool for reading a hard plate, but it is not built for conversation.</p>
+          <p>For questions in plain language use a general vision-language model on the same server. Any model behind an OpenAI-compatible <span className="font-mono">/chat/completions</span> endpoint works.</p>
+          <p>Images and questions go only to the URL set here. Keep it on the campus network, as the report requires for plate data.</p>
+        </div>
+      </Card>
+    </div>
+  );
+}
 
 function CamerasTab() {
   const toast = useToast();
@@ -399,7 +453,10 @@ function DataTab() {
 /* ------------------------------------------------------------------------------- page */
 export default function Settings() {
   const toast = useToast();
-  const [tab, setTab] = useState<Tab>("pipeline");
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = new URLSearchParams(location.search).get("tab");
+    return (["pipeline", "fallback", "assistant", "cameras", "users", "data"].includes(t || "") ? t : "pipeline") as Tab;
+  });
   const [s, setS] = useState<any | null>(null);
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
@@ -420,15 +477,17 @@ export default function Settings() {
         actions={<Segmented label="Settings section" value={tab} onChange={setTab} options={[
           { value: "pipeline", label: "Pipeline" },
           { value: "fallback", label: "Fallback" },
+          { value: "assistant", label: "Assistant" },
           { value: "cameras", label: "Cameras" },
           { value: "users", label: "Users" },
           { value: "data", label: "Data and system" },
         ]} />} />
       {err && <div className="mb-4 rounded border border-bad/30 bg-bad/10 text-bad text-sm px-3 py-2" role="alert">{err}</div>}
-      {(tab === "pipeline" || tab === "fallback") && !s ? (
+      {(tab === "pipeline" || tab === "fallback" || tab === "assistant") && !s ? (
         <div className="grid gap-6 xl:grid-cols-2"><div className="skeleton h-96" /><div className="skeleton h-96" /></div>
       ) : tab === "pipeline" ? <PipelineTab s={s} set={(f) => setS((d: any) => f(d))} save={safeSave} saving={saving} />
         : tab === "fallback" ? <FallbackTab s={s} set={(f) => setS((d: any) => f(d))} save={saveThenReturn} saving={saving} />
+          : tab === "assistant" ? <AssistantTab s={s} save={saveThenReturn} saving={saving} />
           : tab === "cameras" ? <CamerasTab />
             : tab === "users" ? <UsersTab />
               : <DataTab />}
