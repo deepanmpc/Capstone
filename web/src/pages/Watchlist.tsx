@@ -95,9 +95,9 @@ export default function Watchlist() {
 
   return (
     <div>
-      <PageHeader icon={ShieldAlert} title="Watchlist & alerts"
+      <PageHeader icon={ShieldAlert} title="Watchlist and alerts"
         subtitle="Deny- and watch-listed vehicles raise an on-screen alert within seconds of a fused read (REQ-F-17)." />
-      {err && <div className="mb-4 rounded-xl border border-bad/30 bg-bad/10 text-bad text-sm px-3 py-2" role="alert">{err}</div>}
+      {err && <div className="mb-4 rounded border border-bad/30 bg-bad/10 text-bad text-sm px-3 py-2" role="alert">{err}</div>}
 
       <div className="grid gap-6 xl:grid-cols-[1.25fr_1fr]">
         <div className="space-y-6 min-w-0">
@@ -108,7 +108,7 @@ export default function Watchlist() {
                   hint={plate ? (plateOk ? <span className="text-ok">Valid shape · stored as {n}</span>
                     : <span className="text-warn">Expected e.g. KL 07 AB 1234, DL 3C AB 1234 or 22 BH 1234 AA</span>)
                     : "Spaces and dashes are ignored."}>
-                  <input className="input font-mono uppercase tracking-wider" value={plate} onChange={(e) => setPlate(e.target.value)}
+                  <input className="input font-mono" value={plate} onChange={(e) => setPlate(e.target.value)}
                     placeholder="KL 07 AB 1234" aria-invalid={!!plate && !plateOk} maxLength={20} />
                 </Field>
                 <Field label="List">
@@ -142,7 +142,7 @@ export default function Watchlist() {
                 {isAdmin ? "Add a plate above to get alerted when it is seen at any gate." : "An administrator can add plates to watch."}
               </Empty>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Scrollable table">
                 <table className="table-base">
                   <thead><tr><th>Plate</th><th>List</th><th>Note</th><th className="text-right">Sightings</th><th>Last seen</th>{isAdmin && <th />}</tr></thead>
                   <tbody>
@@ -150,7 +150,7 @@ export default function Watchlist() {
                       <tr key={w.id}>
                         <td><Plate display={w.plate_display} size="sm" /></td>
                         <td><Chip tone={LIST_TONE[w.list_type]}>{LIST_LABEL[w.list_type]}</Chip></td>
-                        <td className="max-w-[220px]"><span className="text-muted text-xs line-clamp-2">{w.note || "—"}</span>
+                        <td className="max-w-[220px]"><span className="text-muted text-xs line-clamp-2">{w.note || "No note"}</span>
                           <span className="block text-[11px] text-faint">by {w.created_by}</span></td>
                         <td className="text-right font-mono tabular-nums">{w.sightings}</td>
                         <td className="text-xs text-muted whitespace-nowrap">{w.last_seen ? <span title={fmtTime(w.last_seen)}>{fmtAgo(w.last_seen)}</span> : "Never"}</td>
@@ -170,7 +170,7 @@ export default function Watchlist() {
           subtitle={`${unackedCount} unacknowledged in view`} pad={false} className="min-w-0 self-start"
           actions={<div className="flex items-center gap-2">
             <Segmented size="sm" value={filter} onChange={setFilter} options={[{ value: "unacked", label: "Open" }, { value: "all", label: "All" }]} />
-            {unackedCount > 0 && <button className="btn-ghost !py-1 !px-2 text-xs" onClick={ackAll} title="Acknowledge all open alerts"><CheckCheck size={14} />All</button>}
+            {unackedCount > 0 && <button className="btn-ghost !py-1 !px-2 text-xs" onClick={ackAll}><CheckCheck size={14} aria-hidden />Acknowledge all</button>}
           </div>}>
           {alerts === null ? (
             <div className="p-5 space-y-2">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-16" />)}</div>
@@ -182,11 +182,8 @@ export default function Watchlist() {
             <ul className="divide-y divide-line max-h-[680px] overflow-y-auto">
               {alerts.map((a) => (
                 <li key={a.id}>
-                  <div role="button" tabIndex={0} onClick={() => openEvent(a.event_id)}
-                    onKeyDown={(e) => e.key === "Enter" && openEvent(a.event_id)}
-                    className={clsx("flex items-start gap-3 px-5 py-3.5 cursor-pointer hover:bg-raised/60 transition focus-visible:outline-none focus-visible:bg-raised",
-                      !a.acknowledged_at && "bg-bad/[0.04]")}>
-                    <span className={clsx("mt-1.5 h-2.5 w-2.5 rounded-full shrink-0", a.acknowledged_at ? "bg-line" : a.list_type === "deny" ? "bg-bad animate-pulse2" : "bg-warn animate-pulse2")} />
+                  <div className={clsx("flex items-start gap-3 px-5 py-3.5", !a.acknowledged_at && "bg-bad/[0.04]")}>
+                    <span aria-hidden className={clsx("mt-1.5 h-2.5 w-2.5 rounded-full shrink-0", a.acknowledged_at ? "bg-line" : a.list_type === "deny" ? "bg-bad" : "bg-warn")} />
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <Plate display={a.plate_display} size="sm" />
@@ -196,9 +193,12 @@ export default function Watchlist() {
                       {a.note && <div className="text-sm">{a.note}</div>}
                       {a.acknowledged_at && <div className="text-[11px] text-faint">Acknowledged by {a.acknowledged_by} · {fmtTime(a.acknowledged_at)}</div>}
                     </div>
-                    {!a.acknowledged_at && can("operator") && (
-                      <button className="btn-ghost !py-1 !px-2.5 text-xs shrink-0" onClick={(e) => ack(a, e)}><Check size={14} />Ack</button>
-                    )}
+                    <div className="flex flex-col gap-1.5 shrink-0">
+                      <button className="btn-ghost !py-1 !px-2.5 text-xs" onClick={() => openEvent(a.event_id)}>View evidence</button>
+                      {!a.acknowledged_at && can("operator") && (
+                        <button className="btn-ghost !py-1 !px-2.5 text-xs" onClick={(e) => ack(a, e)}><Check size={14} aria-hidden />Acknowledge</button>
+                      )}
+                    </div>
                   </div>
                 </li>
               ))}

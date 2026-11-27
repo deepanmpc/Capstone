@@ -50,7 +50,7 @@ export default function Events() {
   };
   const sortBy = (k: string) => set("sort", f.sort === `-${k}` ? k : `-${k}`);
   const SortH = ({ k, children }: { k: string; children: React.ReactNode }) => (
-    <th><button className="uppercase tracking-wider hover:text-ink" onClick={() => sortBy(k)}>{children}{f.sort.replace("-", "") === k ? (f.sort.startsWith("-") ? " ↓" : " ↑") : ""}</button></th>
+    <th><button className="hover:text-ink py-1" onClick={() => sortBy(k)}>{children}{f.sort.replace("-", "") === k ? (f.sort.startsWith("-") ? " ↓" : " ↑") : ""}</button></th>
   );
 
   return (
@@ -62,7 +62,7 @@ export default function Events() {
         <div className="grid sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr_1fr_1fr] gap-3">
           <label className="relative"><span className="sr-only">Plate</span>
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-            <input className="input pl-9 font-mono uppercase" placeholder="Plate (full or partial) e.g. KL07" value={plateInput} onChange={(e) => setPlateInput(e.target.value)} /></label>
+            <input className="input pl-9 font-mono uppercase placeholder:normal-case placeholder:font-sans" placeholder="Plate, full or partial, for example KL07" aria-label="Plate" value={plateInput} onChange={(e) => setPlateInput(e.target.value)} /></label>
           <label><span className="sr-only">From</span><input type="date" className="input" value={f.from} onChange={(e) => set("from", e.target.value)} aria-label="From date" /></label>
           <label><span className="sr-only">To</span><input type="date" className="input" value={f.to} onChange={(e) => set("to", e.target.value)} aria-label="To date" /></label>
           <select className="input" value={f.camera} onChange={(e) => set("camera", e.target.value)} aria-label="Camera"><option value="">All cameras</option>{cams.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
@@ -70,7 +70,7 @@ export default function Events() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {Object.keys(STATUS_META).map((s) => (
-            <button key={s} onClick={() => toggleStatus(s)} aria-pressed={statuses.includes(s)} className={clsx("rounded-full transition", statuses.includes(s) ? "ring-2 ring-brand/60" : "opacity-70 hover:opacity-100")}><StatusChip status={s} /></button>
+            <button key={s} onClick={() => toggleStatus(s)} aria-pressed={statuses.includes(s)} className={clsx("rounded-[3px] p-1 border", statuses.includes(s) ? "border-ink bg-raised" : "border-transparent hover:bg-raised")}><StatusChip status={s} /></button>
           ))}
           <select className="input !w-auto !py-1 text-xs" value={f.source} onChange={(e) => set("source", e.target.value)} aria-label="Source">
             <option value="">Any source</option><option value="ocr">Primary OCR</option><option value="fused">Fusion</option><option value="ensemble">Local re-reader</option><option value="vlm">VLM</option><option value="operator">Operator</option></select>
@@ -80,7 +80,7 @@ export default function Events() {
       </div>
 
       <div className="card overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Scrollable table">
           <table className="table-base">
             <thead><tr><SortH k="plate">Plate</SortH><SortH k="first_seen">Time (IST)</SortH><th>Camera</th><th>Dir.</th><th>Decision</th><th>Source</th><th>Route</th><SortH k="confidence">Confidence</SortH></tr></thead>
             <tbody>

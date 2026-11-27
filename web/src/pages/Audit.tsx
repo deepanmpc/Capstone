@@ -50,15 +50,15 @@ export default function Audit() {
   return (
     <div>
       <PageHeader icon={ScrollText} title="Audit log"
-        subtitle="Logins, searches, exports, reviews, deletions and configuration changes — each row chained to the previous by SHA-256 (REQ-S-05)."
+        subtitle="Logins, searches, exports, reviews, deletions and configuration changes. Each row is chained to the previous one by SHA-256 (REQ-S-05)."
         actions={<button className="btn-primary" onClick={runVerify} disabled={verifying}>{verifying ? <Spinner /> : <Link2 size={16} />}Verify chain</button>} />
 
       {verify && (
-        <div className={`mb-6 flex items-start gap-3 rounded-2xl border p-4 ${verify.ok ? "border-ok/30 bg-ok/10" : "border-bad/30 bg-bad/10"}`} role="status">
+        <div className={`mb-6 flex items-start gap-3 rounded-md border p-4 ${verify.ok ? "border-ok/30 bg-ok/10" : "border-bad/30 bg-bad/10"}`} role="status">
           {verify.ok ? <ShieldCheck className="text-ok shrink-0" /> : <ShieldX className="text-bad shrink-0" />}
           <div className="min-w-0">
             <p className={`font-semibold ${verify.ok ? "text-ok" : "text-bad"}`}>
-              {verify.ok ? `Chain intact — ${verify.checked} entries verified` : `Chain broken at entry #${verify.broken_at} (after ${verify.checked} valid entries)`}
+              {verify.ok ? `Chain intact: ${verify.checked} entries verified` : `Chain broken at entry #${verify.broken_at} (after ${verify.checked} valid entries)`}
             </p>
             {verify.ok ? <p className="text-xs text-muted mt-1 font-mono break-all">head {verify.head}</p>
               : <p className="text-sm text-muted mt-1">A row was modified or deleted outside the application. Preserve the database file and investigate.</p>}
@@ -86,8 +86,8 @@ export default function Audit() {
         </div>
         {err ? <Empty title="Could not load audit log">{err}</Empty> : !data ? (
           <div className="p-5 space-y-2">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="skeleton h-10" />)}</div>
-        ) : data.items.length === 0 ? <Empty icon={ScrollText} title="No entries" /> : (
-          <div className="overflow-x-auto">
+        ) : data.items.length === 0 ? <Empty title="No entries match this filter">Choose another action, or clear the filter to see every entry.</Empty> : (
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Scrollable table">
             <table className="table-base">
               <thead><tr><th>#</th><th>Time (IST)</th><th>User</th><th>Action</th><th>Target</th><th>Detail</th><th>Hash</th></tr></thead>
               <tbody>
@@ -97,11 +97,11 @@ export default function Audit() {
                     <td className="font-mono text-xs whitespace-nowrap">{fmtTime(r.ts)}</td>
                     <td className="font-medium">{r.username}</td>
                     <td><Chip tone={tone(r.action)}>{r.action}</Chip></td>
-                    <td className="font-mono text-xs text-muted max-w-[180px] truncate" title={r.target}>{r.target || "—"}</td>
+                    <td className="font-mono text-xs text-muted max-w-[180px] truncate" title={r.target}>{r.target || "None"}</td>
                     <td className="max-w-[360px]">
                       {r.detail && Object.keys(r.detail).length
                         ? <code className="block font-mono text-[11px] text-muted truncate" title={JSON.stringify(r.detail, null, 2)}>{JSON.stringify(r.detail)}</code>
-                        : <span className="text-faint">—</span>}
+                        : <span className="text-faint">None</span>}
                     </td>
                     <td className="font-mono text-[11px] text-faint">{r.hash}…</td>
                   </tr>

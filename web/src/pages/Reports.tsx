@@ -2,7 +2,7 @@ import { ArrowDownUp, Download, MapPin, Repeat, RefreshCw, TrendingUp } from "lu
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useApp } from "../App";
-import { Card, Chip, ConfBar, Drawer, Empty, Field, Kpi, PageHeader, Plate, Spinner, StatusChip, useToast } from "../components/ui";
+import { Card, Chip, ConfBar, Drawer, Empty, Field, FigureStrip, Kpi, PageHeader, Plate, Spinner, StatusChip, useToast } from "../components/ui";
 import { api, download, qs } from "../lib/api";
 import { fmtAgo, fmtTime } from "../lib/format";
 import { axis, CAT } from "../lib/chart";
@@ -35,12 +35,12 @@ function PlateProfile({ plate, onClose }: { plate: string | null; onClose: () =>
         <div className="space-y-3"><div className="skeleton h-24" /><div className="skeleton h-48" /><div className="skeleton h-64" /></div>
       ) : (
         <div className="space-y-6">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <Kpi label="Sightings" value={data.count} icon={Repeat} />
-            <div className="card p-4"><div className="text-xs text-muted mb-2">Format</div><Chip tone={parse.valid ? "ok" : "bad"}>{parse.fmt}</Chip></div>
-            <div className="card p-4 col-span-2"><div className="text-xs text-muted mb-1.5">Registered state / series</div>
-              <div className="flex items-center gap-2 font-medium"><MapPin size={15} className="text-brand" />{parse.state_name || "Unknown"}{parse.state && <span className="font-mono text-xs text-muted">({parse.state})</span>}</div></div>
-          </div>
+          <FigureStrip>
+            <Kpi label="Sightings" value={data.count} />
+            <div><div className="text-xs text-muted mb-1">Plate format</div><Chip tone={parse.valid ? "ok" : "bad"}>{parse.fmt}</Chip></div>
+            <div><div className="text-xs text-muted mb-1">Registered state or series</div>
+              <div className="font-medium">{parse.state_name || "Unknown"}{parse.state && <span className="font-mono text-xs text-muted ml-1">({parse.state})</span>}</div></div>
+          </FigureStrip>
           <Card title="Visits per day" subtitle="IST calendar days">
             {perDay.length === 0 ? <Empty title="No visits" /> : (
               <div className="h-44">
@@ -61,7 +61,7 @@ function PlateProfile({ plate, onClose }: { plate: string | null; onClose: () =>
               {data.events.map((e: any) => (
                 <li key={e.id} className="relative pl-6 py-2.5 border-l border-line ml-1.5">
                   <span className="absolute -left-[5px] top-4 h-2.5 w-2.5 rounded-full bg-brand ring-4 ring-surface" />
-                  <button className="w-full text-left rounded-xl px-3 py-2 hover:bg-raised transition flex flex-wrap items-center gap-x-3 gap-y-1" onClick={() => openEvent(e.id)}>
+                  <button className="w-full text-left rounded px-3 py-2 hover:bg-raised transition flex flex-wrap items-center gap-x-3 gap-y-1" onClick={() => openEvent(e.id)}>
                     <span className="font-mono text-sm tabular-nums">{fmtTime(e.first_seen)}</span>
                     <span className="text-sm text-muted">{e.camera_name}</span>
                     <Chip tone={e.direction === "entry" ? "ok" : e.direction === "exit" ? "info" : "muted"}>{e.direction}</Chip>
@@ -113,7 +113,7 @@ export default function Reports() {
 
   return (
     <div>
-      <PageHeader icon={TrendingUp} title="Reports" subtitle="Repeated-visit analysis (REQ-F-18) and audited CSV export."
+      <PageHeader icon={TrendingUp} title="Repeat visits" subtitle="Vehicles seen more often than the threshold in the chosen window (REQ-F-18). Exports are audit-logged."
         actions={can("admin") && <button className="btn-ghost" onClick={exportCsv} title="Export all events in the window (audit-logged)"><Download size={16} />Export CSV</button>} />
 
       <Card className="mb-6">
@@ -125,11 +125,11 @@ export default function Reports() {
         </form>
       </Card>
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-        <Kpi label="Repeat vehicles" value={data ? rows.length : "—"} icon={Repeat} />
-        <Kpi label="Their visits" value={data ? totalVisits : "—"} icon={TrendingUp} tone="info" />
-        <Kpi label="Most frequent" value={rows[0] ? <Plate display={rows[0].plate_display} size="sm" /> : "—"} hint={rows[0] ? `${rows[0].visits} visits` : undefined} tone="vlm" />
-      </div>
+      <div className="mb-6"><FigureStrip>
+        <Kpi label="Vehicles over the threshold" value={data ? rows.length : "loading"} />
+        <Kpi label="Visits by those vehicles" value={data ? totalVisits : "loading"} />
+        <Kpi label="Most frequent" value={rows[0] ? <Plate display={rows[0].plate_display} size="sm" /> : "none"} hint={rows[0] ? `${rows[0].visits} visits` : undefined} />
+      </FigureStrip></div>
 
       <Card title="Repeated visitors" pad={false}>
         {err ? <Empty title="Report failed">{err}</Empty> : !data ? (
@@ -137,11 +137,11 @@ export default function Reports() {
         ) : rows.length === 0 ? (
           <Empty icon={Repeat} title="No repeat visitors in this window">Lower the minimum visits or widen the window.</Empty>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Scrollable table">
             <table className="table-base">
               <thead><tr>
                 <th>Plate</th>
-                <th><button className="inline-flex items-center gap-1 uppercase tracking-wider hover:text-ink" onClick={() => setAsc(!asc)} aria-label="Sort by visits">Visits<ArrowDownUp size={12} /></button></th>
+                <th><button className="inline-flex items-center gap-1 py-1 hover:text-ink" onClick={() => setAsc(!asc)} aria-label="Sort by visits">Visits<ArrowDownUp size={12} /></button></th>
                 <th>First seen</th><th>Last seen</th><th>Cameras</th><th className="w-40">Avg confidence</th>
               </tr></thead>
               <tbody>

@@ -5,7 +5,7 @@ import {
   Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { useApp } from "../App";
-import { Card, Chip, Empty, Field, Kpi, PageHeader, Plate, Segmented, Spinner, StatusChip, useToast } from "../components/ui";
+import { Card, Chip, Empty, Field, FigureStrip, Kpi, PageHeader, Plate, Segmented, Spinner, StatusChip, useToast } from "../components/ui";
 import { api } from "../lib/api";
 import { fmtTime, REASON_META } from "../lib/format";
 import { useWs } from "../lib/ws";
@@ -51,24 +51,24 @@ function RunResult({ run }: { run: any }) {
   return (
     <div className="space-y-6">
       {synthetic && (
-        <div className="flex gap-3 rounded-2xl border border-warn/30 bg-warn/10 p-4 text-sm">
+        <div className="flex gap-3 rounded-md border border-warn/30 bg-warn/10 p-4 text-sm">
           <AlertTriangle size={18} className="text-warn shrink-0 mt-0.5" />
           <div><b className="text-warn">Synthetic D3 smoke test.</b> <span className="text-muted">These plates are rendered by the project's own generator.
-            They check that every stage works and show the <i>shape</i> of the ablation — they are <b>not</b> evidence for the report.
+            They check that every stage works and show the <i>shape</i> of the ablation. They are <b>not</b> evidence for the report.
             Numbers in Chapter 7 must come from the frozen real held-out set: upload it as a ZIP with <code className="font-mono">labels.csv</code>.</span></div>
         </div>
       )}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Kpi label="Hybrid exact match (A4)" value={a4 ? `${a4.exact_match}%` : "—"} tone="ok" hint={gain ? `${+gain >= 0 ? "+" : ""}${gain} pp vs OCR-only` : undefined} />
-        <Kpi label="Fallback rate" value={a4 ? `${a4.fallback_rate}%` : "—"} tone="vlm" hint="Target ≤ 25% (REQ-Q-04)" />
-        <Kpi label="Silent errors (A4)" value={a4 ? `${a4.silent_error_rate}%` : "—"} tone="bad" hint="Wrong & not flagged — target ≤ 2%" />
-        <Kpi label="Samples" value={r.n} tone="info" hint={`${r.detected} detected · ${r.elapsed_s}s · τ=${r.tau}`} />
-      </div>
+      <FigureStrip>
+        <Kpi label="Exact match, hybrid A4" value={a4 ? `${a4.exact_match}%` : "no run"} hint={gain ? `${+gain >= 0 ? "+" : ""}${gain} pp vs OCR-only` : undefined} />
+        <Kpi label="Fallback rate" value={a4 ? `${a4.fallback_rate}%` : "no run"} hint="Target 25% or less (REQ-Q-04)" />
+        <Kpi label="Silent errors (A4)" value={a4 ? `${a4.silent_error_rate}%` : "no run"} tone={a4 && a4.silent_error_rate > 2 ? "bad" : undefined} hint="Wrong and not flagged. Target 2% or less" />
+        <Kpi label="Samples" value={r.n} hint={`${r.detected} detected · ${r.elapsed_s}s · τ=${r.tau}`} />
+      </FigureStrip>
 
       <Card title="Ablation (report Table 7.3)" subtitle={`Same detected crop for every configuration · fallback: ${r.fallback_provider}`} pad={false}
         actions={<button className="btn-ghost !py-1.5 text-xs" onClick={copy}><ClipboardCopy size={14} />Copy as Markdown</button>}>
-        <div className="overflow-x-auto">
-          <table className="table-base">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Scrollable table">
+          <table className="table-base [&_td]:px-3 [&_th]:px-3">
             <thead><tr><th>Config</th><th>Description</th><th className="text-right">EM %</th><th className="text-right">CA %</th><th className="text-right">Fallback %</th>
               <th className="text-right">Review %</th><th className="text-right">Silent %</th><th className="text-right">Mean</th><th className="text-right">p95</th></tr></thead>
             <tbody>
@@ -91,7 +91,7 @@ function RunResult({ run }: { run: any }) {
       </Card>
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <Card title="Exact match by capture condition" subtitle="Report Table 7.4 — OCR-only vs grammar vs hybrid">
+        <Card title="Which conditions does the fallback rescue?" subtitle="Exact match by capture condition (report Table 7.4)">
           <div className="h-72">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={byCond} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
@@ -107,7 +107,7 @@ function RunResult({ run }: { run: any }) {
             </ResponsiveContainer>
           </div>
         </Card>
-        <Card title="Threshold sweep τ (Figure 7.4)" subtitle="Accuracy vs fallback load — pick the knee on the validation split, not the test split">
+        <Card title="How does τ trade accuracy for fallback load?" subtitle="Threshold sweep (Figure 7.4). Choose τ on the validation split, not the test split">
           {r.tau_sweep?.length ? (
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
@@ -129,7 +129,7 @@ function RunResult({ run }: { run: any }) {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[1fr_2fr]">
-        <Card title="Why crops were escalated" subtitle="Report Table 7.5 — first failing check (A3 → router)">
+        <Card title="Why were crops escalated, and did the fallback fix them?" subtitle="First failing check (report Table 7.5)">
           {r.route_reasons?.length ? (
             <ul className="space-y-3">
               {r.route_reasons.map((x: any) => {
@@ -151,9 +151,9 @@ function RunResult({ run }: { run: any }) {
             </ul>
           ) : <Empty title="Nothing escalated" />}
         </Card>
-        <Card title="Hybrid (A4) errors" subtitle={`${r.errors?.length ?? 0} shown — use for the error analysis (Table 7.6)`} pad={false}>
+        <Card title="Hybrid (A4) errors" subtitle={`${r.errors?.length ?? 0} shown, for the error analysis (Table 7.6)`} pad={false}>
           {!r.errors?.length ? <Empty title="No errors" /> : (
-            <div className="overflow-x-auto max-h-[420px]">
+            <div className="overflow-x-auto max-h-[420px]" tabIndex={0} role="region" aria-label="Scrollable table">
               <table className="table-base">
                 <thead className="sticky top-0"><tr><th>Sample</th><th>Ground truth</th><th>Prediction</th><th>OCR / fallback</th><th>Status</th></tr></thead>
                 <tbody>
@@ -240,7 +240,7 @@ export default function Evaluation() {
       <PageHeader icon={FlaskConical} title="Model evaluation"
         subtitle="Reproduce the A1–A5 ablation, per-condition accuracy and τ sweep on any labelled set (REQ-A-01..03)." />
 
-      <div className="grid gap-6 xl:grid-cols-[360px_1fr]">
+      <div className="grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)]">
         <div className="space-y-6">
           {can("admin") ? (
             <Card title="New run">
@@ -255,14 +255,14 @@ export default function Evaluation() {
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    <label className={clsx("flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-5 text-center cursor-pointer transition",
+                    <label className={clsx("flex flex-col items-center justify-center gap-2 rounded border-2 border-dashed p-5 text-center cursor-pointer transition",
                       file ? "border-brand/50 bg-brand/5" : "border-line hover:border-brand/40")}>
                       {file ? <FileArchive className="text-brand" /> : <Upload className="text-muted" />}
                       <span className="text-sm font-medium">{file ? file.name : "Choose a labelled ZIP"}</span>
                       <span className="text-xs text-muted">{file ? `${(file.size / 1e6).toFixed(1)} MB` : "images + labels.csv"}</span>
                       <input type="file" accept=".zip,application/zip" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
                     </label>
-                    <pre className="rounded-lg bg-raised border border-line p-2.5 text-[11px] font-mono text-muted overflow-x-auto">{"labels.csv\nfilename,plate,condition\nimg_0001.jpg,KL07AB1234,night\nimg_0002.jpg,TN10CD4567,day"}</pre>
+                    <pre className="rounded bg-raised border border-line p-2.5 text-[11px] font-mono text-muted overflow-x-auto">{"labels.csv\nfilename,plate,condition\nimg_0001.jpg,KL07AB1234,night\nimg_0002.jpg,TN10CD4567,day"}</pre>
                   </div>
                 )}
                 <button className="btn-primary w-full" onClick={start} disabled={!!running || starting || (src === "upload" && !file)}>

@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import {
-  Check, CloudMoon, Crop, Eye, FileVideo, Filter, ImageUp, MoveDiagonal, ScanLine, ScanText, Sparkles, SplitSquareVertical,
-  Sun, Upload, Waves, Wand2, X, Droplets, GitFork, Gavel, Film,
+  Check, CloudMoon, Crop, Eye, FileVideo, Filter, ImageUp, MoveDiagonal, ScanLine, ScanSearch, ScanText, SplitSquareVertical,
+  Sun, Upload, Waves, X, Droplets, GitFork, Gavel, Film,
 } from "lucide-react";
 import { DragEvent, useEffect, useRef, useState } from "react";
 import { useApp } from "../App";
@@ -43,20 +43,20 @@ function ImageResult({ r }: { r: any }) {
         <Card pad={false}>
           <div className="bg-black rounded-t-2xl"><img src={`data:image/jpeg;base64,${img.frame}`} alt="Input with detections" className="w-full max-h-[380px] object-contain rounded-t-2xl" /></div>
           <div className="p-5 flex flex-wrap items-center gap-5">
-            <div><div className="h-title mb-2">Result</div><Plate display={b.display || b.text || "—"} size="xl" valid={b.valid} /></div>
+            <div><div className="h-title mb-2">Result</div><Plate display={b.display || b.text || ""} size="xl" valid={b.valid} /></div>
             <div className="space-y-2 flex-1 min-w-[220px]">
               <div className="flex flex-wrap gap-2"><StatusChip status={b.status} /><SourceChip source={b.source} /><ReasonChip reason={b.route_reason} /></div>
               <ConfBar value={b.conf} className="max-w-xs" />
               <div className="text-xs text-muted">End-to-end {ms(r.total_ms)} · detection {ms(r.detect_ms)}</div>
             </div>
             {r.ground_truth && (
-              <div className={clsx("rounded-xl border px-4 py-3", correct ? "border-ok/40 bg-ok/10" : "border-bad/40 bg-bad/10")}>
+              <div className={clsx("rounded border px-4 py-3", correct ? "border-ok/40 bg-ok/10" : "border-bad/40 bg-bad/10")}>
                 <div className="text-xs text-muted">Ground truth (synthetic)</div>
                 <div className="font-mono font-bold flex items-center gap-2">{r.ground_truth}{correct ? <Check size={16} className="text-ok" /> : <X size={16} className="text-bad" />}</div>
               </div>
             )}
           </div>
-          {r.event && <div className="px-5 pb-5 -mt-1"><button className="btn-ghost text-xs !py-1.5" onClick={() => openEvent(r.event.id)}>Stored as event · open evidence →</button></div>}
+          {r.event && <div className="px-5 pb-5 -mt-1"><button className="btn-ghost text-xs !py-1.5" onClick={() => openEvent(r.event.id)}>Open the stored event</button></div>}
         </Card>
         <Card title="Decision path"><DecisionFlow best={b} /></Card>
         {r.candidates.length > 1 && (
@@ -77,9 +77,9 @@ function ImageResult({ r }: { r: any }) {
           <Step n={2} icon={Crop} title="Crop · rectify · enhance" time={t.prep_ms} tone={b.prep.corners_found ? "ok" : "brand"}>
             <div className="grid grid-cols-3 gap-2 mb-2">
               {[["Crop", img.crop], ["Rectified", img.rectified], ["Enhanced", img.enhanced]].map(([l, s]) => (
-                <figure key={l}><img src={`data:image/jpeg;base64,${s}`} alt={l} className="rounded-lg border border-line w-full bg-black/40 object-contain h-20" /><figcaption className="text-[11px] text-muted mt-1">{l}</figcaption></figure>))}
+                <figure key={l}><img src={`data:image/jpeg;base64,${s}`} alt={l} className="rounded border border-line w-full bg-black/40 object-contain h-20" /><figcaption className="text-[11px] text-muted mt-1">{l}</figcaption></figure>))}
             </div>
-            <div className="text-xs text-muted">{b.prep.corners_found ? "Plate corners found → four-point perspective warp" : "No reliable corners → resized"}{b.prep.two_row && " · two-row plate split into rows"}</div>
+            <div className="text-xs text-muted">{b.prep.corners_found ? "Plate corners found, so the crop was straightened with a four-point warp" : "No reliable corners found, so the crop was only resized"}{b.prep.two_row && " · two-row plate split into rows"}</div>
             {img.rows?.length > 0 && <div className="flex gap-2 mt-2">{img.rows.map((s: string, i: number) => <img key={i} src={`data:image/jpeg;base64,${s}`} alt={`Row ${i + 1}`} className="h-10 rounded border border-line" />)}</div>}
           </Step>
           <Step n={3} icon={ScanText} title="Primary OCR" time={t.ocr_ms} tone={b.ocr.conf >= 0.85 ? "ok" : "warn"}>
@@ -90,16 +90,16 @@ function ImageResult({ r }: { r: any }) {
             {b.grammar.valid ? (<>
               <div className="flex items-center gap-2 mb-2"><Plate display={b.grammar.display} size="sm" /><Chip tone="ok">{b.grammar.fmt}</Chip>{b.grammar.state_name && <span className="text-xs text-muted">{b.grammar.state_name}</span>}</div>
               {b.grammar.fixes.length > 0 ? <div className="text-xs">Position-aware corrections: {b.grammar.fixes.map((f: any) => <span key={f.pos} className="font-mono bg-brand/10 text-brand rounded px-1.5 py-0.5 mr-1">#{f.pos + 1} {f.old}→{f.new}</span>)}</div>
-                : <div className="text-xs text-muted">Valid as read — no substitutions needed.</div>}
+                : <div className="text-xs text-muted">Valid as read. No substitutions were needed.</div>}
             </>) : <div className="text-bad text-sm">“{b.grammar.text}” is not a valid Indian registration mark and no safe look-alike correction exists.</div>}
           </Step>
           <Step n={5} icon={GitFork} title="Route" time={t.route_ms} tone={b.route === "fast" ? "ok" : "vlm"}>
-            {b.route === "fast" ? <span>All three checks passed (valid · confidence ≥ τ · consistent) → <b>fast path</b>.</span>
+            {b.route === "fast" ? <span>All three checks passed (valid format, confidence at or above τ, consistent with other reads), so it took the <b>fast path</b>.</span>
               : <span>Escalated to fallback: <b>{REASON_META[b.route_reason] ?? b.route_reason}</b>.</span>}
           </Step>
-          <Step n={6} icon={Sparkles} title="Fallback reader" time={t.fallback_ms} tone={!b.fallback && !b.fallback_error ? "muted" : b.fallback?.valid ? "vlm" : "bad"}>
-            {b.route === "fast" ? <span className="text-muted">Not invoked — saves {"~1 s"} of GPU / CPU time.</span>
-              : b.fallback_error ? <span className="text-bad">Unavailable ({b.fallback_error}) → event marked for review (graceful degradation).</span>
+          <Step n={6} icon={ScanSearch} title="Fallback reader" time={t.fallback_ms} tone={!b.fallback && !b.fallback_error ? "muted" : b.fallback?.valid ? "vlm" : "bad"}>
+            {b.route === "fast" ? <span className="text-muted">Not called. The fallback costs about a second per crop, so it only runs when the router asks for it.</span>
+              : b.fallback_error ? <span className="text-bad">Unavailable ({b.fallback_error}), so the event was marked for review instead of guessing.</span>
               : b.fallback && (<>
                 <div className="flex items-center gap-2 mb-1.5"><span className="font-mono font-bold">{b.fallback.text || "∅"}</span>{b.fallback.valid ? <Chip tone="ok">valid</Chip> : <Chip tone="bad">invalid</Chip>}</div>
                 <ConfBar value={b.fallback.conf} className="max-w-xs mb-1.5" />
@@ -171,7 +171,7 @@ function ImageLab() {
         <div className="w-56"><Switch checked={store} onChange={setStore} label="Store as event" /></div>
       </div>
       {res ? <ImageResult r={res} /> : !busy && (
-        <Card><Empty icon={Wand2} title="Run a recognition to see the full pipeline trace">Each stage — detection, rectification, OCR, grammar, routing and fallback — is shown with its output, confidence and time.</Empty></Card>
+        <Card><Empty title="Run a recognition to see the full pipeline trace">Each stage (detection, rectification, OCR, grammar, routing and fallback) is shown with its output, confidence and time.</Empty></Card>
       )}
       {busy && !res && <div className="grid place-items-center h-40"><Spinner size={24} /></div>}
     </div>
@@ -253,7 +253,7 @@ export default function Recognize() {
   return (
     <div>
       <PageHeader icon={Eye} title="Recognition lab" subtitle="Run the hybrid pipeline on an image or recorded video and inspect every decision"
-        actions={<Segmented value={tab} onChange={setTab} options={[{ value: "image", label: <span className="flex items-center gap-1.5"><ImageUp size={14} />Image</span> }, { value: "video", label: <span className="flex items-center gap-1.5"><FileVideo size={14} />Video</span> }]} />} />
+        actions={<Segmented value={tab} onChange={setTab} label="Input type" options={[{ value: "image", label: "Image" }, { value: "video", label: "Video" }]} />} />
       {tab === "image" ? <ImageLab /> : <VideoLab />}
     </div>
   );

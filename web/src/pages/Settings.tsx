@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import {
   BookOpen, Camera, Cpu, Database, ExternalLink, Pencil, Play, PlugZap, Plus, Save, Settings as SettingsIcon, Sliders,
-  Sparkles, Square, Trash2, UserPlus, Users,
+  ScanSearch, Square, Trash2, UserPlus, Users,
 } from "lucide-react";
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import { useApp } from "../App";
@@ -22,7 +22,7 @@ function Slider({ label, value, onChange, min = 0.5, max = 0.99, step = 0.01, hi
         <span className="font-mono text-sm tabular-nums rounded-md bg-raised border border-line px-2 py-0.5">{value.toFixed(2)}</span>
       </div>
       <input type="range" min={min} max={max} step={step} value={value} onChange={(e) => onChange(+e.target.value)}
-        className="w-full accent-[rgb(var(--brand))]" aria-label={label} />
+        className="w-full h-6 accent-[rgb(var(--brand))]" aria-label={label} />
       {hint && <p className="text-xs text-muted mt-1">{hint}</p>}
     </div>
   );
@@ -44,14 +44,14 @@ function PipelineTab({ s, set, save, saving }: { s: any; set: (f: (d: any) => an
   return (
     <div className="grid gap-6 xl:grid-cols-2">
       <Card title="Routing thresholds" subtitle="Changes apply to new frames immediately and are snapshotted in every event's lineage.">
-        <Slider label="τ — primary OCR acceptance" value={t.tau} onChange={(v) => setT("tau", v)}
-          hint={<>Below τ a crop is escalated to the fallback. The report chose <b>0.85</b> as the knee of the curve: raising it further doubles the fallback rate for &lt; 0.5 pp accuracy. Tune on the validation split (Model evaluation → τ sweep).</>} />
-        <Slider label="τ_v — fallback acceptance" value={t.tau_v} onChange={(v) => setT("tau_v", v)}
+        <Slider label="τ, primary OCR acceptance" value={t.tau} onChange={(v) => setT("tau", v)}
+          hint={<>Below τ a crop is escalated to the fallback. The report chose <b>0.85</b> as the knee of the curve: raising it further doubles the fallback rate for &lt; 0.5 pp accuracy. Tune on the validation split (see the τ sweep on the Model evaluation page).</>} />
+        <Slider label="τ_v, fallback acceptance" value={t.tau_v} onChange={(v) => setT("tau_v", v)}
           hint="Fallback readings below τ_v are never auto-accepted; they go to the review queue (REQ-A-04)." />
         <Slider label="Fusion minimum confidence" value={t.fusion_min_conf} onChange={(v) => setT("fusion_min_conf", v)}
           hint="Per-character weighted-vote agreement required to auto-accept a vehicle pass (report §4.3.2: 0.90)." />
         <div className="grid grid-cols-2 gap-3 pt-2">
-          <NumberField label="Fusion minimum readings" value={t.fusion_min_readings} min={1} max={10} onChange={(v) => setT("fusion_min_readings", v)} hint="Tracks with fewer reads → review" />
+          <NumberField label="Fusion minimum readings" value={t.fusion_min_readings} min={1} max={10} onChange={(v) => setT("fusion_min_readings", v)} hint="Tracks with fewer reads go to review" />
           <NumberField label="Crop margin" value={t.crop_margin} min={0} max={0.3} step={0.01} onChange={(v) => setT("crop_margin", v)} hint="Fraction added around the plate box" />
         </div>
       </Card>
@@ -61,9 +61,9 @@ function PipelineTab({ s, set, save, saving }: { s: any; set: (f: (d: any) => an
             <Switch checked={s.enhance} onChange={setB("enhance")} label="Rectification & enhancement" hint="Four-point warp, CLAHE, unsharp mask, bilateral filter (A2)" />
             <Switch checked={s.grammar} onChange={setB("grammar")} label="Indian grammar validation & correction" hint="Position-aware look-alike substitution (A3)" />
             <Switch checked={s.strict_hsrp} onChange={setB("strict_hsrp")} label="Strict HSRP format" hint="Require a 2-digit RTO code and 4-digit number; turn off to accept legacy plates" />
-            <Switch checked={s.route_on_grammar} onChange={setB("route_on_grammar")} label="Escalate on format violation" hint="Independent of confidence — catches confidently-wrong reads like TN10CD4S67" />
+            <Switch checked={s.route_on_grammar} onChange={setB("route_on_grammar")} label="Escalate on format violation" hint="Independent of confidence. Catches confidently wrong reads such as TN10CD4S67" />
             <Switch checked={s.route_on_disagreement} onChange={setB("route_on_disagreement")} label="Escalate on frame disagreement" hint="When a read disagrees with the track consensus" />
-            <Switch checked={!!s.dual_read_check} onChange={setB("dual_read_check")} label="Dual-read consistency check" hint="A second, segmented OCR read must agree before the fast path accepts — catches confidently dropped characters (e.g. JJ → J), at the cost of more fallback calls" />
+            <Switch checked={!!s.dual_read_check} onChange={setB("dual_read_check")} label="Dual-read consistency check" hint="A second, segmented OCR read must agree before the fast path accepts. Catches confidently dropped characters (for example JJ read as J), at the cost of more fallback calls" />
           </div>
         </Card>
         <Card title="Retention & reports" subtitle="DPDP Act 2023 purpose limitation (REQ-D-05).">
@@ -89,10 +89,10 @@ function PipelineTab({ s, set, save, saving }: { s: any; set: (f: (d: any) => an
 
 /* ------------------------------------------------------------------------------- fallback */
 const PROVIDERS = [
-  { id: "openai_compatible", title: "Vision-language model (OpenAI-compatible)", icon: Sparkles,
+  { id: "openai_compatible", title: "Vision-language model (OpenAI-compatible)", icon: ScanSearch,
     desc: "The report's deployment: vLLM serving baidu/Unlimited-OCR on the campus GPU node. On a laptop, point it at Ollama (http://localhost:11434/v1) or LM Studio with a small vision model." },
   { id: "local_ensemble", title: "Local multi-view re-reader", icon: Cpu,
-    desc: "No GPU needed. Re-reads the crop under several image transforms with the primary OCR and votes over grammar-valid reads. A stand-in so the hybrid pipeline runs anywhere — not a VLM." },
+    desc: "No GPU needed. Re-reads the crop under several image transforms with the primary OCR and votes over grammar-valid reads. A stand-in so the hybrid pipeline runs anywhere. It is not a VLM." },
   { id: "none", title: "Disabled", icon: Square,
     desc: "Hard crops go straight to the review queue (graceful degradation, REQ-F-10)." },
 ];
@@ -115,8 +115,7 @@ function FallbackTab({ s, set, save, saving }: { s: any; set: (f: (d: any) => an
         <div className="grid gap-3" role="radiogroup" aria-label="Fallback provider">
           {PROVIDERS.map((p) => (
             <button key={p.id} type="button" role="radio" aria-checked={f.provider === p.id} onClick={() => setF("provider", p.id)}
-              className={clsx("text-left rounded-xl border p-4 flex gap-3 transition", f.provider === p.id ? "border-brand/60 bg-brand/[0.07] shadow-glow" : "border-line hover:bg-raised")}>
-              <span className={clsx("h-9 w-9 rounded-lg grid place-items-center shrink-0 border", f.provider === p.id ? "text-brand border-brand/30 bg-brand/10" : "text-muted border-line bg-raised")}><p.icon size={17} /></span>
+              className={clsx("text-left rounded border p-4 flex gap-3 transition", f.provider === p.id ? "border-brand bg-brand/5" : "border-line hover:bg-raised")}>
               <span><span className="font-medium text-sm block">{p.title}</span><span className="text-xs text-muted">{p.desc}</span></span>
             </button>
           ))}
@@ -148,12 +147,12 @@ function FallbackTab({ s, set, save, saving }: { s: any; set: (f: (d: any) => an
               {testing ? <Spinner /> : <PlugZap size={16} />}Save & test</button>
           </div>
           {result && (
-            <div className={clsx("mt-4 rounded-xl border p-3 text-sm space-y-1", result.ok ? "border-ok/30 bg-ok/10" : "border-bad/30 bg-bad/10")} role="status">
+            <div className={clsx("mt-4 rounded border p-3 text-sm space-y-1", result.ok ? "border-ok/30 bg-ok/10" : "border-bad/30 bg-bad/10")} role="status">
               {result.ok ? (<>
                 <div className="font-medium text-ok">Fallback responded in {ms(result.latency_ms)}</div>
                 <div className="font-mono text-xs">read “{result.text || "∅"}” (expected {result.expected}) · conf {result.conf} via {result.conf_source}</div>
                 <div className="text-xs text-muted">{result.provider} · {result.model}</div>
-                {result.text !== result.expected && <div className="text-xs text-warn">Read differs from the expected plate — check the model and prompt.</div>}
+                {result.text !== result.expected && <div className="text-xs text-warn">The reading differs from the expected plate. Check the model and the prompt.</div>}
               </>) : (<>
                 <div className="font-medium text-bad">Fallback unavailable</div>
                 <div className="font-mono text-xs break-all">{result.error}</div>
@@ -200,8 +199,8 @@ function CamerasTab() {
     <Card title="Cameras" subtitle="RTSP sources reconnect automatically with back-off; credentials in URLs are never echoed back."
       actions={<button className="btn-primary !py-1.5" onClick={() => { setEdit({ ...EMPTY_CAM }); setIsNew(true); }}><Plus size={15} />Add camera</button>} pad={false}>
       {cams === null ? <div className="p-5 space-y-2">{[0, 1].map((i) => <div key={i} className="skeleton h-14" />)}</div>
-        : cams.length === 0 ? <Empty icon={Camera} title="No cameras" /> : (
-          <div className="overflow-x-auto">
+        : cams.length === 0 ? <Empty title="No cameras yet">Add one with the form on this tab: an RTSP address, a recorded video file, or the built-in simulator.</Empty> : (
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Scrollable table">
             <table className="table-base">
               <thead><tr><th>Camera</th><th>Kind</th><th>Source</th><th>Status</th><th className="text-right">Events</th><th /></tr></thead>
               <tbody>
@@ -209,9 +208,9 @@ function CamerasTab() {
                   <tr key={c.id}>
                     <td><div className="font-medium">{c.name}</div><div className="text-xs text-muted font-mono">{c.id}{c.location && <span className="font-sans"> · {c.location}</span>}</div></td>
                     <td><Chip tone={c.kind === "simulator" ? "vlm" : c.kind === "rtsp" ? "info" : "muted"}>{c.kind}</Chip></td>
-                    <td className="font-mono text-xs text-muted max-w-[220px] truncate" title={c.source}>{c.source || "—"}</td>
+                    <td className="font-mono text-xs text-muted max-w-[220px] truncate" title={c.source}>{c.source || "Not set"}</td>
                     <td>
-                      {!c.enabled ? <Chip>disabled</Chip> : c.running ? <Chip tone="ok"><span className="h-1.5 w-1.5 rounded-full bg-ok animate-pulse2" />running · {c.fps} fps</Chip>
+                      {!c.enabled ? <Chip>disabled</Chip> : c.running ? <Chip tone="ok"><span className="h-1.5 w-1.5 rounded-full bg-ok" />running · {c.fps} fps</Chip>
                         : c.stream_error ? <Chip tone="bad" title={c.stream_error}>error</Chip> : <Chip>idle</Chip>}
                     </td>
                     <td className="text-right font-mono tabular-nums">{c.events_total}</td>
@@ -275,7 +274,7 @@ function UsersTab() {
     <Card title="Users & roles" subtitle="admin: configuration, export, erasure · operator: review, watchlist alerts, uploads · viewer: read-only audit"
       actions={<button className="btn-primary !py-1.5" onClick={() => { setEdit({ username: "", full_name: "", role: "operator", password: "", active: true }); setIsNew(true); }}><UserPlus size={15} />Add user</button>} pad={false}>
       {users === null ? <div className="p-5 space-y-2">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-12" />)}</div> : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Scrollable table">
           <table className="table-base">
             <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Created</th><th /></tr></thead>
             <tbody>
@@ -418,14 +417,14 @@ export default function Settings() {
   return (
     <div>
       <PageHeader icon={SettingsIcon} title="Settings" subtitle="Every change is written to the hash-chained audit log."
-        actions={<Segmented value={tab} onChange={setTab} options={[
-          { value: "pipeline", label: <span className="inline-flex items-center gap-1.5"><Sliders size={14} />Pipeline</span> },
-          { value: "fallback", label: <span className="inline-flex items-center gap-1.5"><Sparkles size={14} />Fallback</span> },
-          { value: "cameras", label: <span className="inline-flex items-center gap-1.5"><Camera size={14} />Cameras</span> },
-          { value: "users", label: <span className="inline-flex items-center gap-1.5"><Users size={14} />Users</span> },
-          { value: "data", label: <span className="inline-flex items-center gap-1.5"><Database size={14} />Data & system</span> },
+        actions={<Segmented label="Settings section" value={tab} onChange={setTab} options={[
+          { value: "pipeline", label: "Pipeline" },
+          { value: "fallback", label: "Fallback" },
+          { value: "cameras", label: "Cameras" },
+          { value: "users", label: "Users" },
+          { value: "data", label: "Data and system" },
         ]} />} />
-      {err && <div className="mb-4 rounded-xl border border-bad/30 bg-bad/10 text-bad text-sm px-3 py-2" role="alert">{err}</div>}
+      {err && <div className="mb-4 rounded border border-bad/30 bg-bad/10 text-bad text-sm px-3 py-2" role="alert">{err}</div>}
       {(tab === "pipeline" || tab === "fallback") && !s ? (
         <div className="grid gap-6 xl:grid-cols-2"><div className="skeleton h-96" /><div className="skeleton h-96" /></div>
       ) : tab === "pipeline" ? <PipelineTab s={s} set={(f) => setS((d: any) => f(d))} save={safeSave} saving={saving} />

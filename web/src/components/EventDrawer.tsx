@@ -1,9 +1,9 @@
 import clsx from "clsx";
-import { ArrowRight, Camera, Check, Clock, Cpu, GitBranch, History, Layers, Pencil, Trash2 } from "lucide-react";
+import { ArrowRight, Check, Cpu, History, Pencil, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { useApp } from "../App";
 import { api, EventDetail } from "../lib/api";
-import { fmtTime, ms, REASON_META, SOURCE_META } from "../lib/format";
+import { fmtTime, ms, REASON_META, SOURCE_META, STATUS_META } from "../lib/format";
 import { useWs } from "../lib/ws";
 import { AuthImg, CharConf, Chip, ConfBar, Drawer, Modal, Plate, ReasonChip, SourceChip, Spinner, StatusChip, useToast } from "./ui";
 
@@ -20,16 +20,16 @@ export function DecisionFlow({ best, thresholds }: { best: any; thresholds?: any
       ? { k: "Fallback", v: best.fallback.text || "∅", sub: `${(best.fallback.conf * 100).toFixed(0)}% · ${best.fallback.provider === "openai_compatible" ? best.fallback.model : "local re-reader"}`, tone: best.fallback.valid ? "vlm" : "bad" }
       : { k: "Fallback", v: "unavailable", sub: best.fallback_error ?? "", tone: "bad" });
   }
-  steps.push({ k: "Decision", v: best.display || best.text || "—", sub: best.status?.replace("_", " "), tone: best.status === "review_pending" ? "warn" : "ok" });
+  steps.push({ k: "Decision", v: best.display || best.text || "not read", sub: STATUS_META[best.status]?.label ?? best.status, tone: best.status === "review_pending" ? "warn" : "ok" });
   const toneCls: Record<string, string> = { ok: "border-ok/40", warn: "border-warn/50", bad: "border-bad/50", vlm: "border-vlm/50", brand: "border-brand/50" };
   return (
     <div className="flex flex-wrap items-stretch gap-2">
       {steps.map((s, i) => (
         <div key={s.k} className="flex items-center gap-2">
-          <div className={clsx("rounded-xl border-2 bg-raised px-3 py-2 min-w-[120px]", toneCls[s.tone])}>
-            <div className="text-[10px] uppercase tracking-wider text-muted font-semibold">{s.k}</div>
+          <div className={clsx("rounded border-2 bg-raised px-3 py-2 min-w-[120px]", toneCls[s.tone])}>
+            <div className="text-[11px] text-muted font-medium">{s.k}</div>
             <div className="font-mono font-bold text-sm mt-0.5">{s.v}</div>
-            <div className="text-[11px] text-muted capitalize">{s.sub}</div>
+            <div className="text-[11px] text-muted">{s.sub}</div>
           </div>
           {i < steps.length - 1 && <ArrowRight size={16} className="text-faint shrink-0" />}
         </div>
@@ -86,18 +86,15 @@ export default function EventDrawer({ id, onClose }: { id: string | null; onClos
       {!ev && !err && <div className="grid place-items-center h-64"><Spinner size={22} /></div>}
       {ev && (
         <div className="space-y-6">
-          <div className="grid sm:grid-cols-4 gap-3 text-sm">
-            {[{ i: Clock, l: "First seen", v: fmtTime(ev.first_seen) }, { i: Camera, l: "Camera", v: ev.camera_name }, { i: GitBranch, l: "Direction", v: ev.direction },
-              { i: Layers, l: "Readings fused", v: `${ev.n_readings}` }].map((x) => (
-              <div key={x.l} className="rounded-xl border border-line bg-surface px-3 py-2.5">
-                <div className="flex items-center gap-1.5 text-xs text-muted"><x.i size={13} />{x.l}</div>
-                <div className="font-medium mt-0.5 capitalize truncate">{x.v}</div>
-              </div>
+          <dl className="card grid grid-cols-2 sm:grid-cols-4 text-sm [&>div]:px-4 [&>div]:py-2.5 [&>div+div]:border-l [&>div]:border-line">
+            {[{ l: "First seen (IST)", v: fmtTime(ev.first_seen) }, { l: "Camera", v: ev.camera_name }, { l: "Direction", v: ev.direction },
+              { l: "Readings fused", v: `${ev.n_readings}` }].map((x) => (
+              <div key={x.l}><dt className="text-xs text-muted">{x.l}</dt><dd className="font-medium mt-0.5 capitalize truncate">{x.v}</dd></div>
             ))}
-          </div>
+          </dl>
 
           {can("operator") && (
-            <div className={clsx("rounded-2xl border p-4", ev.status === "review_pending" ? "border-warn/40 bg-warn/5" : "border-line bg-surface")}>
+            <div className={clsx("rounded-md border p-4", ev.status === "review_pending" ? "border-warn/40 bg-warn/5" : "border-line bg-surface")}>
               {!correcting ? (
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="text-sm">{ev.status === "review_pending" ? <><b>Needs a human decision.</b> <span className="text-muted">Confirm the reading or correct it.</span></>
@@ -105,7 +102,7 @@ export default function EventDrawer({ id, onClose }: { id: string | null; onClos
                     : <span className="text-muted">Auto-accepted. You can still verify or correct it.</span>}</div>
                   {ev.status !== "operator_corrected" && (
                     <div className="flex gap-2">
-                      <button className="btn-primary" disabled={busy || !ev.valid} onClick={() => review("confirm")} title={!ev.valid ? "Invalid format — correct instead" : ""}><Check size={15} />Confirm</button>
+                      <button className="btn-primary" disabled={busy || !ev.valid} onClick={() => review("confirm")} title={!ev.valid ? "Invalid format, use Correct instead" : ""}><Check size={15} />Confirm</button>
                       <button className="btn-ghost" onClick={() => setCorrecting(true)}><Pencil size={15} />Correct</button>
                     </div>
                   )}
@@ -132,7 +129,7 @@ export default function EventDrawer({ id, onClose }: { id: string | null; onClos
                   </>}
                 </div>
               </div>
-            ) : <div className="rounded-xl border border-dashed border-line p-6 text-sm text-muted text-center">Evidence purged {ev.crop_purged_at ? `on ${fmtTime(ev.crop_purged_at)}` : ""} under the retention policy. Text record retained.</div>}
+            ) : <div className="rounded border border-dashed border-line p-6 text-sm text-muted text-center">Evidence purged {ev.crop_purged_at ? `on ${fmtTime(ev.crop_purged_at)}` : ""} under the retention policy. Text record retained.</div>}
           </section>
 
           <section>
@@ -142,7 +139,7 @@ export default function EventDrawer({ id, onClose }: { id: string | null; onClos
               <div className="card p-4">
                 <div className="text-xs text-muted mb-2">Primary OCR characters {best?.grammar?.fixes?.length ? "· corrections highlighted" : ""}</div>
                 {best?.ocr?.text ? <CharConf text={best.grammar?.valid ? best.grammar.text : best.ocr.text} conf={best.ocr.char_conf} fixes={best.grammar?.fixes} /> : <span className="text-sm text-muted">No characters read</span>}
-                <div className="mt-3 text-xs text-muted">Raw: <span className="font-mono text-ink">{best?.ocr?.raw || "—"}</span></div>
+                <div className="mt-3 text-xs text-muted">Raw: <span className="font-mono text-ink">{best?.ocr?.raw || "nothing read"}</span></div>
               </div>
               <div className="card p-4 space-y-2.5 text-sm">
                 <div className="flex justify-between"><span className="text-muted">Final confidence</span><ConfBar value={ev.confidence} threshold={tau} className="w-40" /></div>
@@ -176,7 +173,7 @@ export default function EventDrawer({ id, onClose }: { id: string | null; onClos
 
           <section>
             <h3 className="h-title mb-3">Per-frame readings ({ev.readings.length})</h3>
-            <div className="card overflow-x-auto">
+            <div className="card overflow-x-auto" tabIndex={0} role="region" aria-label="Scrollable table">
               <table className="table-base">
                 <thead><tr><th>Frame</th><th>OCR</th><th>Conf</th><th>Corrected</th><th>Route</th><th>Fallback</th><th>Final</th></tr></thead>
                 <tbody>
@@ -187,7 +184,7 @@ export default function EventDrawer({ id, onClose }: { id: string | null; onClos
                       <td className="font-mono text-xs">{(r.ocr_conf * 100).toFixed(0)}%</td>
                       <td className="font-mono">{r.corrected}{!r.valid && <Chip tone="bad" className="ml-1.5">invalid</Chip>}</td>
                       <td><ReasonChip reason={r.route_reason} /></td>
-                      <td className="font-mono text-xs">{r.fallback_text ? `${r.fallback_text} · ${(r.fallback_conf * 100).toFixed(0)}%` : "—"}</td>
+                      <td className="font-mono text-xs">{r.fallback_text ? `${r.fallback_text} · ${(r.fallback_conf * 100).toFixed(0)}%` : "not called"}</td>
                       <td className="font-mono font-semibold">{r.final_text}</td>
                     </tr>
                   ))}
@@ -203,7 +200,7 @@ export default function EventDrawer({ id, onClose }: { id: string | null; onClos
                 <div key={i} className="card px-4 py-3 text-sm flex flex-wrap items-center gap-2">
                   <b>{r.username}</b><span className="text-muted">{r.action === "confirm" ? "confirmed" : "corrected"}</span>
                   <span className="font-mono">{r.old_value}</span>{r.action !== "confirm" && <><ArrowRight size={13} /><span className="font-mono">{r.new_value}</span></>}
-                  {r.reason && <span className="text-muted">— “{r.reason}”</span>}<span className="ml-auto text-xs text-muted">{fmtTime(r.created_at)}</span>
+                  {r.reason && <span className="text-muted">Reason: {r.reason}</span>}<span className="ml-auto text-xs text-muted">{fmtTime(r.created_at)}</span>
                 </div>))}
               </div>
             </section>

@@ -102,7 +102,7 @@ export default function Review() {
               <div className="card p-5">
                 <div className="grid lg:grid-cols-[1.4fr_1fr] gap-5">
                   <div className="space-y-3">
-                    {ev.has_crop ? <AuthImg path={`/events/${ev.id}/crop`} alt="Plate evidence" className="w-full max-h-[300px]" showHash /> : <div className="rounded-xl border border-dashed border-line p-10 text-center text-sm text-muted">Evidence purged</div>}
+                    {ev.has_crop ? <AuthImg path={`/events/${ev.id}/crop`} alt="Plate evidence" className="w-full max-h-[300px]" showHash /> : <div className="rounded border border-dashed border-line p-10 text-center text-sm text-muted">Evidence purged</div>}
                     {ev.has_trace_images && <AuthImg path={`/events/${ev.id}/crop?kind=enhanced`} alt="Enhanced plate" className="w-full max-h-28" />}
                   </div>
                   <div className="space-y-4">
@@ -118,16 +118,16 @@ export default function Review() {
               <div className="card p-5">
                 <div className="grid md:grid-cols-[1fr_1.3fr] gap-4 items-end">
                   <label><span className="label">Plate as you read it</span>
-                    <input ref={inputRef} className={clsx("input font-mono uppercase text-xl tracking-wider !py-2.5", plate && !valid && "!ring-2 !ring-warn/60")} value={plate}
+                    <input ref={inputRef} className={clsx("input font-mono uppercase text-xl !py-2.5", plate && !valid && "!ring-2 !ring-warn/60")} value={plate}
                       onChange={(e) => setPlate(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} aria-describedby="plate-hint" />
-                    <span id="plate-hint" className={clsx("text-[11px] mt-1 block", valid ? "text-ok" : "text-warn")}>{valid ? `Valid ${fmt === "bh" ? "Bharat-series" : fmt === "delhi" ? "Delhi" : "standard"} format` : "Not a valid Indian mark (state code, 2-digit RTO, 4-digit number) — add a reason to save anyway"}</span></label>
+                    <span id="plate-hint" className={clsx("text-[11px] mt-1 block", valid ? "text-ok" : "text-warn")}>{valid ? `Valid ${fmt === "bh" ? "Bharat-series" : fmt === "delhi" ? "Delhi" : "standard"} format` : "Not a valid Indian mark (state code, 2-digit RTO, 4-digit number). Add a reason to save it anyway."}</span></label>
                   <label><span className="label">Reason (optional, stored in the audit log)</span><input className="input !py-2.5" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. last digit hidden by tow hook" /></label>
                 </div>
                 <div className="flex flex-wrap gap-2 mt-4">
                   <button className="btn-primary" disabled={busy || !ev.valid || plate !== ev.plate} onClick={() => act("confirm")}><Check size={16} />Confirm reading <span className="kbd !bg-transparent !border-brand-ink/30 !text-brand-ink">A</span></button>
                   <button className="btn-ghost" disabled={busy || !plate || plate === ev.plate || (!valid && !reason)} onClick={() => act("correct")}><Pencil size={15} />Save correction <span className="kbd">↵</span></button>
                   <button className="btn-subtle" onClick={() => setIdx((i) => Math.min(i + 1, queue.length - 1))}><SkipForward size={15} />Skip <span className="kbd">J</span></button>
-                  <button className="btn-subtle ml-auto" onClick={() => openEvent(ev.id)}>Full evidence →</button>
+                  <button className="btn-subtle ml-auto" onClick={() => openEvent(ev.id)}>Full evidence</button>
                 </div>
               </div>
               <div className="card p-5"><div className="h-title mb-3">How the system got here</div><DecisionFlow best={best} thresholds={ev.thresholds} /></div>

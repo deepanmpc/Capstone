@@ -63,6 +63,8 @@ def summary(days: int = Query(14, ge=1, le=180), camera: str | None = None, p: P
         reviewed = status.get("operator_corrected", 0)
         return {
             "window_days": days, "events": n,
+            # demo seeding and simulator cameras both render synthetic plates: the UI labels them as such
+            "synthetic_events": sum(1 for e in evs if e.job_id == "demo-seed" or (e.camera and e.camera.kind == "simulator")),
             "events_today": sum(1 for e in evs if _aware(e.first_seen) >= today_start),
             "unique_plates": len({e.plate for e in evs}),
             "review_pending": pending_total, "alerts_unacked": unacked,

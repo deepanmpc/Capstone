@@ -48,7 +48,7 @@ export default function Live() {
     try {
       await api(`/cameras/${cam}/${running ? "stop" : "start"}`, { method: "POST" });
       await loadCams();
-      if (!running) toast({ title: "Stream starting", body: current?.kind === "simulator" ? "Synthetic gate traffic — first pass in a few seconds." : "Connecting to camera…" });
+      if (!running) toast({ title: "Stream starting", body: current?.kind === "simulator" ? "Synthetic gate traffic. The first vehicle appears within a few seconds." : "Connecting to camera…" });
     } catch (e: any) { toast({ tone: "bad", title: "Could not change stream", body: e.message }); }
     finally { setBusy(false); }
   };
@@ -59,7 +59,7 @@ export default function Live() {
 
   return (
     <div className="space-y-6">
-      <PageHeader icon={Radio} title="Live gate" subtitle="Real-time detection, routing and logging for one lane"
+      <PageHeader icon={Radio} title="Live camera" subtitle="One lane, processed as it streams. Each vehicle becomes one record when it leaves the frame."
         actions={<>
           <select className="input !w-auto" value={cam} onChange={(e) => setCam(e.target.value)} aria-label="Camera">
             {cams.map((c) => <option key={c.id} value={c.id}>{c.name}{c.running ? " ● live" : ""}</option>)}
@@ -76,10 +76,10 @@ export default function Live() {
         <div className="space-y-6">
           <div className="card overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-line">
-              <div className="flex items-center gap-2 text-sm font-medium"><Camera size={15} className="text-muted" />{current?.name ?? "—"}
+              <div className="flex items-center gap-2 text-sm font-medium"><Camera size={15} className="text-muted" />{current?.name ?? "No camera selected"}
                 <span className="text-xs text-muted font-normal">{current?.location}</span></div>
               <div className="flex items-center gap-2">
-                {running ? <Chip tone={stale ? "warn" : "bad"}><CircleDot size={11} className={!stale ? "animate-pulse2" : ""} />{stale ? "Waiting for frames" : "REC"}</Chip> : <Chip>Offline</Chip>}
+                {running ? <Chip tone={stale ? "warn" : "bad"}><CircleDot size={11} className={!stale ? "" : ""} />{stale ? "Waiting for frames" : "REC"}</Chip> : <Chip>Offline</Chip>}
                 {running && <span className="text-xs font-mono text-muted">{current?.fps ?? 0} fps processed</span>}
                 {frame && <button className="btn-subtle !p-1.5" onClick={() => imgWrap.current?.requestFullscreen?.()} aria-label="Fullscreen"><Maximize2 size={15} /></button>}
               </div>
@@ -110,7 +110,7 @@ export default function Live() {
                 <ConfBar value={latest.confidence} className="max-w-xs" />
                 <div className="text-muted capitalize">{latest.direction} · {fmtTime(latest.first_seen)} · {latest.n_readings} frames fused</div>
               </div>
-              {latest.thumb && <img src={`data:image/jpeg;base64,${latest.thumb}`} alt="Rectified plate" className="h-20 rounded-lg border border-line" />}
+              {latest.thumb && <img src={`data:image/jpeg;base64,${latest.thumb}`} alt="Rectified plate" className="h-20 rounded border border-line" />}
             </button>
           )}
         </div>
@@ -126,7 +126,7 @@ export default function Live() {
           <div className="flex-1 overflow-y-auto divide-y divide-line">
             {feed.length === 0 && <Empty icon={Radio} title="No vehicles yet">Events appear here within seconds of a vehicle leaving the frame.</Empty>}
             {feed.map((e, i) => (
-              <button key={e.id} onClick={() => openEvent(e.id)} className={clsx("w-full text-left px-4 py-3 hover:bg-raised flex gap-3 items-center", i === 0 && "animate-slide-in",
+              <button key={e.id} onClick={() => openEvent(e.id)} className={clsx("w-full text-left px-4 py-3 hover:bg-raised flex gap-3 items-center", i === 0 && "",
                 e.watch?.some((w) => w !== "allow") && "bg-bad/5")}>
                 <div className="flex-1 min-w-0 space-y-1.5">
                   <div className="flex items-center gap-2 flex-wrap"><Plate display={e.plate_display} size={big ? "lg" : "md"} valid={e.valid} />
