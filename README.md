@@ -49,23 +49,31 @@ fallback provider + connection test, cameras incl. RTSP, users, retention, demo 
 ## Run it
 
 ### One command
-Needs **Python 3.10–3.13** (3.11/3.12 recommended — they get the PP-OCRv4 models) and **Node.js 18+**.
+Needs **Python 3.10 to 3.13** (3.11 or 3.12 recommended, they get the PP-OCRv4 models) and **Node.js 18+**.
 ```bash
 ./run.sh
 ```
-It creates `.venv`, installs the Python and npm packages (skipped next time unless the lockfiles change), starts the
-backend on :8000 and the dashboard with hot reload on :5173, and stops both on Ctrl+C.
+On the first run it creates `.venv`, installs the Python and npm packages (skipped later unless the lockfiles
+change), downloads openly licensed real photos and videos into `samples/` if that folder is empty, then starts the
+backend on :8000 and the dashboard on :5173. Ctrl+C stops everything it started.
 
 | Command | What it does |
 |---|---|
-| `./run.sh` | install if needed, start backend + frontend dev server → http://localhost:5173 |
-| `./run.sh prod` | build the dashboard and serve everything from the backend → http://localhost:8000 |
-| `./run.sh install` | install / update dependencies only |
+| `./run.sh` | install if needed, fetch sample media on first run, start backend + dashboard at http://localhost:5173 |
+| `./run.sh vlm` | the same, plus a local vision-language model through Ollama (`qwen2.5vl:3b`, about 3 GB) for **Ask the records** and **Ask about this image** |
+| `./run.sh prod` | build the dashboard and serve everything from the backend at http://localhost:8000 (`WITH_VLM=1` adds the model) |
+| `./run.sh samples` | download more photos and videos from Wikimedia Commons |
+| `./run.sh import DIR` | copy your own photos and videos (for example campus gate footage) into `samples/` |
+| `./run.sh install` | install or update dependencies only |
 | `./run.sh test` | run the test suite |
-| `./run.sh clean` | remove `.venv`, `web/node_modules`, `web/dist` (keeps `data/`) |
+| `./run.sh clean` | remove `.venv`, `web/node_modules` and `web/dist` (keeps `data/` and `samples/`) |
 
-Options: `BACKEND_PORT=8010 FRONTEND_PORT=5180 ./run.sh`, `PYTHON=python3.11 ./run.sh`, `AUTOSTART_SIM=1 ./run.sh`
-(starts the simulated camera), `FORCE_INSTALL=1 ./run.sh`.
+Options: `BACKEND_PORT=8010 FRONTEND_PORT=5180`, `PYTHON=python3.11`, `FETCH_SAMPLES=0` (no download),
+`SAMPLE_PHOTOS=30 SAMPLE_VIDEOS=5`, `VLM_MODEL=...`, `VLM_FALLBACK=1` (also use the model as the fallback plate
+reader), `AUTOSTART_SIM=1` (start the demo camera), `FORCE_INSTALL=1`. `./run.sh help` lists them.
+
+For `./run.sh vlm`, install Ollama first (`brew install ollama` on macOS). Without it the script says so and the
+assistant uses its offline parser.
 
 ### Manual setup
 ```bash

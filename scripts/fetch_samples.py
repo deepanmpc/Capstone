@@ -32,7 +32,7 @@ SAMPLES = os.environ.get("LPR_SAMPLES_DIR", os.path.join(ROOT, "samples"))
 PHOTOS, VIDEOS = os.path.join(SAMPLES, "photos"), os.path.join(SAMPLES, "videos")
 MANIFEST = os.path.join(SAMPLES, "manifest.csv")
 FIELDS = ["filename", "plate", "condition", "source_url", "author", "licence"]
-API = "https://commons.wikimedia.org/w/api.php"
+API = os.environ.get("LPR_COMMONS_API", "https://commons.wikimedia.org/w/api.php")
 # Wikimedia asks automated clients to identify themselves; no personal details are sent.
 UA = "PlateSense-sample-fetcher/1.0 (academic ANPR capstone; https://github.com/deepanmpc/Capstone)"
 # Free licences only. "CC BY-NC", "CC BY-ND", GFDL-only and "fair use" files are rejected.
@@ -54,15 +54,34 @@ PHOTO_SEARCHES = ["India number plate car", "Indian registration plate", "India 
 VIDEO_SEARCHES = ["traffic India", "road traffic Bangalore", "traffic Mumbai", "traffic Delhi", "cars India road", "toll plaza India"]
 
 
-def get(params: dict) -> dict:
+def _ssl_context():
+    """python.org builds on macOS often ship without root certificates; use certifi's bundle when present."""
+    import ssl
+    try:
+        import certifi
+        return ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        return ssl.create_default_context()
+
+
+SSL = _ssl_context()
+
+
+def _open(req: urllib.request.Request, timeout: int):
+    if req.full_url.startswith("https://"):
+        return urllib.request.urlopen(req, timeout=timeout, context=SSL)
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def get(params: dict, attempts: int = 4, timeout: int = 40) -> dict:
     url = API + "?" + urllib.parse.urlencode({**params, "format": "json", "formatversion": "2"})
     req = urllib.request.Request(url, headers={"User-Agent": UA})
-    for attempt in range(4):
+    for attempt in range(attempts):
         try:
-            with urllib.request.urlopen(req, timeout=40) as r:
+            with _open(req, timeout) as r:
                 return json.load(r)
         except Exception as e:  # network hiccup or rate limit: back off
-            if attempt == 3:
+            if attempt == attempts - 1:
                 raise
             print(f"  retry after error: {e}", file=sys.stderr)
             time.sleep(2 ** attempt)
@@ -73,14 +92,19 @@ def plain(s: str | None) -> str:
     return html.unescape(re.sub(r"<[^>]+>", "", s or "")).strip()
 
 
-def file_infos(generator: dict, want_video: bool, width: int = 1600) -> list[dict]:
+def file_infos(generator: dict, want_video: bool, width: int = 1600, max_pages: int = 2) -> list[dict]:
     params = {"action": "query", "prop": "imageinfo", "iiprop": "url|mime|size|extmetadata",
               "iiextmetadatafilter": "LicenseShortName|Artist|Credit", **generator}
     if not want_video:
         params["iiurlwidth"] = width
-    out, cont = [], {}
+    out, cont, pages = [], {}, 0
     while True:
-        data = get({**params, **cont})
+        pages += 1
+        try:
+            data = get({**params, **cont})
+        except Exception as e:
+            print(f"  query failed ({e}); skipping", file=sys.stderr)
+            return out
         for page in (data.get("query") or {}).get("pages", []):
             ii = (page.get("imageinfo") or [None])[0]
             if not ii:
@@ -91,7 +115,7 @@ def file_infos(generator: dict, want_video: bool, width: int = 1600) -> list[dic
                         "page": ii.get("descriptionurl"), "licence": plain((meta.get("LicenseShortName") or {}).get("value")),
                         "author": plain((meta.get("Artist") or {}).get("value")) or plain((meta.get("Credit") or {}).get("value"))})
         cont = data.get("continue") or {}
-        if not cont or len(out) > 400:
+        if not cont or pages >= max_pages:
             return out
 
 
@@ -121,7 +145,7 @@ def save_manifest(rows: dict[str, dict]) -> None:
 def download(url: str, dest: str, max_bytes: int) -> bool:
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     tmp = dest + ".part"
-    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+    with _open(req, 120) as r, open(tmp, "wb") as f:
         total = 0
         while chunk := r.read(1 << 16):
             total += len(chunk)
@@ -134,6 +158,11 @@ def download(url: str, dest: str, max_bytes: int) -> bool:
 
 
 def fetch_commons(n_photos: int, n_videos: int, max_video_mb: int) -> None:
+    try:   # fail fast when there is no route to Commons, instead of retrying every query
+        get({"action": "query", "meta": "siteinfo"}, attempts=1, timeout=12)
+    except Exception as e:
+        print(f"Cannot reach Wikimedia Commons ({e}).", file=sys.stderr)
+        sys.exit(2)
     os.makedirs(PHOTOS, exist_ok=True); os.makedirs(VIDEOS, exist_ok=True)
     rows = load_manifest()
     seen = {r.get("source_url") for r in rows.values()}

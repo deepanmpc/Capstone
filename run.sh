@@ -4,17 +4,25 @@
 #  One script to install everything and start the backend + frontend.
 #
 #  Usage:
-#    ./run.sh              install (if needed) and start backend + frontend dev server (hot reload)
-#    ./run.sh prod         build the dashboard and serve everything from the backend on one port
+#    ./run.sh              install (if needed), fetch real sample photos/videos (first run), start backend + frontend
+#    ./run.sh vlm          same, plus a local vision-language model (Ollama) for Ask the records / Ask about this image
+#    ./run.sh prod         build the dashboard and serve everything from the backend on one port (add WITH_VLM=1 for the model)
+#    ./run.sh samples      download more openly licensed photos/videos from Wikimedia Commons into samples/
+#    ./run.sh import DIR   copy your own photos/videos (e.g. campus gate footage) into samples/
 #    ./run.sh install      only install / update dependencies
 #    ./run.sh test         run the test suite
-#    ./run.sh clean        remove .venv, web/node_modules and web/dist (keeps your data/)
+#    ./run.sh clean        remove .venv, web/node_modules and web/dist (keeps data/ and samples/)
 #
 #  Options (environment variables):
 #    BACKEND_PORT=8000  FRONTEND_PORT=5173   ports
 #    PYTHON=python3.11                      interpreter to use (3.10 - 3.13; 3.11/3.12 recommended)
 #    LPR_DATA_DIR=./data                    database, evidence crops and settings
-#    AUTOSTART_SIM=1                        start the simulated gate camera on launch
+#    FETCH_SAMPLES=0                        do not download sample media on first run
+#    SAMPLE_PHOTOS=30  SAMPLE_VIDEOS=5      how many to download
+#    WITH_VLM=1                             same as the "vlm" mode
+#    VLM_MODEL=qwen2.5vl:3b                 Ollama model (about 3 GB; fits an 8 GB Mac)
+#    VLM_FALLBACK=1                         also use that model as the fallback plate reader
+#    AUTOSTART_SIM=1                        start the demo (synthetic) camera on launch
 #    FORCE_INSTALL=1                        reinstall dependencies even if nothing changed
 #
 #  Works on macOS (incl. Apple Silicon, bash 3.2) and Linux.
@@ -25,6 +33,11 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT"
 
 MODE="${1:-dev}"
+ARG2="${2:-}"
+if [ "$MODE" = "vlm" ]; then MODE="dev"; WITH_VLM=1; fi
+WITH_VLM="${WITH_VLM:-0}"
+VLM_MODEL="${VLM_MODEL:-qwen2.5vl:3b}"
+OLLAMA_URL="http://127.0.0.1:11434"
 BACKEND_PORT="${BACKEND_PORT:-8000}"
 FRONTEND_PORT="${FRONTEND_PORT:-5173}"
 VENV="$ROOT/.venv"
@@ -123,6 +136,78 @@ build_frontend() {
   ok "built web/dist"
 }
 
+# ---------------------------------------------------------------------------------- sample media
+count_media() {  # count_media DIR ext1 ext2 ...
+  local dir="$1"; shift
+  local n=0 f ext
+  [ -d "$dir" ] || { echo 0; return; }
+  for f in "$dir"/*; do
+    [ -f "$f" ] || continue
+    ext="$(printf '%s' "${f##*.}" | tr '[:upper:]' '[:lower:]')"
+    for e in "$@"; do [ "$ext" = "$e" ] && n=$((n + 1)); done
+  done
+  echo "$n"
+}
+
+sample_counts() {
+  N_PHOTOS="$(count_media "$ROOT/samples/photos" jpg jpeg png webp bmp)"
+  N_VIDEOS="$(count_media "$ROOT/samples/videos" mp4 webm mov avi mkv ogv)"
+}
+
+fetch_samples() {
+  step "Downloading openly licensed photos and videos (Wikimedia Commons)"
+  if "$VENV/bin/python" scripts/fetch_samples.py commons --photos "${SAMPLE_PHOTOS:-30}" --videos "${SAMPLE_VIDEOS:-5}"; then
+    ok "attribution written to samples/manifest.csv"
+  else
+    warn "download did not finish (no network, or Commons unreachable). The app still runs; retry with ./run.sh samples"
+  fi
+}
+
+ensure_samples() {
+  sample_counts
+  if [ "$N_PHOTOS" -eq 0 ] && [ "$N_VIDEOS" -eq 0 ] && [ "${FETCH_SAMPLES:-1}" != "0" ]; then
+    fetch_samples
+    sample_counts
+  fi
+  step "Sample library"
+  ok "$N_PHOTOS photos in samples/photos, $N_VIDEOS videos in samples/videos"
+  if [ "$N_PHOTOS" -gt 0 ]; then
+    warn "check the photos: some downloads may not show a readable plate. Set the true plate in the Recognition lab to score them"
+  fi
+}
+
+# ---------------------------------------------------------------------------------- vision-language model (optional)
+ollama_up() { curl -s -m 2 "$OLLAMA_URL/api/tags" >/dev/null 2>&1; }
+
+setup_vlm() {
+  [ "$WITH_VLM" = "1" ] || return 0
+  step "Vision-language model ($VLM_MODEL via Ollama)"
+  if ! command -v ollama >/dev/null 2>&1; then
+    warn "Ollama is not installed, so the assistant uses the offline parser. Install it, then run ./run.sh vlm again:"
+    warn "  macOS: brew install ollama   (or https://ollama.com/download)   Linux: curl -fsSL https://ollama.com/install.sh | sh"
+    return 0
+  fi
+  if ! ollama_up; then
+    ollama serve >/dev/null 2>&1 &
+    OLLAMA_PID=$!
+    PIDS="$PIDS $OLLAMA_PID"
+    local i
+    for i in $(seq 1 20); do ollama_up && break; sleep 1; done
+    ollama_up || { warn "could not start ollama serve; using the offline parser"; return 0; }
+    ok "started ollama serve"
+  fi
+  if ! ollama list 2>/dev/null | awk 'NR>1 {print $1}' | grep -qx "$VLM_MODEL"; then
+    ok "downloading $VLM_MODEL (first time only, about 3 GB)"
+    ollama pull "$VLM_MODEL" || { warn "could not download $VLM_MODEL; using the offline parser"; return 0; }
+  fi
+  export LPR_ASSISTANT_PROVIDER=openai_compatible LPR_ASSISTANT_URL="$OLLAMA_URL/v1" LPR_ASSISTANT_MODEL="$VLM_MODEL"
+  ok "assistant connected: Ask the records and Ask about this image use $VLM_MODEL"
+  if [ "${VLM_FALLBACK:-0}" = "1" ]; then
+    export LPR_FALLBACK_PROVIDER=openai_compatible LPR_VLM_URL="$OLLAMA_URL/v1" LPR_VLM_MODEL="$VLM_MODEL"
+    ok "fallback plate reader also uses $VLM_MODEL"
+  fi
+}
+
 # ---------------------------------------------------------------------------------- process control
 port_free() {
   "$VENV/bin/python" - "$1" <<'PY'
@@ -194,6 +279,8 @@ start_frontend() {
 
 banner() {
   local url="$1"
+  local assist="offline parser (./run.sh vlm adds a vision-language model)"
+  if [ -n "${LPR_ASSISTANT_MODEL:-}" ]; then assist="$LPR_ASSISTANT_MODEL via Ollama"; fi
   cat <<EOF
 
 ${G}${B}PlateSense is running${N}
@@ -205,9 +292,12 @@ ${G}${B}PlateSense is running${N}
   Sign in       admin / admin123   ·   operator / operator123   ·   viewer / viewer123
                 (change these in Settings -> Users before any real pilot)
 
-  Try it        Live gate -> Start stream      (simulated camera)
-                Recognition lab -> a sample   (step-by-step pipeline)
-                Settings -> Data & system -> Seed demo data
+  Samples       $N_PHOTOS photos, $N_VIDEOS videos in samples/
+  Assistant     $assist
+
+  Try it        Live camera -> Entry gate (recorded clips) -> Start stream
+                Recognition lab -> Real photos -> Test all photos
+                Ask the records -> "Vehicles seen more than 3 times in the last 7 days"
 
   Press ${B}Ctrl+C${N} to stop.
 EOF
@@ -219,21 +309,34 @@ case "$MODE" in
     check_prereqs; install_backend; install_frontend
     ok "Done. Start with ./run.sh"
     ;;
+  samples)
+    check_prereqs; install_backend; fetch_samples; sample_counts
+    ok "$N_PHOTOS photos and $N_VIDEOS videos in samples/"
+    ;;
+  import)
+    [ -n "$ARG2" ] || die "usage: ./run.sh import /path/to/your/photos-or-videos"
+    [ -d "$ARG2" ] || die "folder not found: $ARG2"
+    check_prereqs; install_backend
+    "$VENV/bin/python" scripts/fetch_samples.py import "$ARG2"
+    sample_counts; ok "$N_PHOTOS photos and $N_VIDEOS videos in samples/"
+    ;;
   test)
     check_prereqs; install_backend
     step "Running tests"
     "$VENV/bin/python" -m pytest -q
     ;;
   prod)
-    check_prereqs; install_backend; install_frontend; build_frontend
+    check_prereqs; install_backend; install_frontend; build_frontend; ensure_samples
     trap cleanup INT TERM EXIT
+    setup_vlm
     start_backend 0
     banner "http://localhost:$BACKEND_PORT"
     wait
     ;;
   dev)
-    check_prereqs; install_backend; install_frontend
+    check_prereqs; install_backend; install_frontend; ensure_samples
     trap cleanup INT TERM EXIT
+    setup_vlm
     start_backend 1
     start_frontend
     banner "http://localhost:$FRONTEND_PORT"
@@ -242,12 +345,12 @@ case "$MODE" in
   clean)
     step "Removing .venv, web/node_modules and web/dist"
     rm -rf "$VENV" "$WEB/node_modules" "$WEB/dist"
-    ok "clean (your data/ folder was kept)"
+    ok "clean (data/ and samples/ were kept)"
     ;;
   -h|--help|help)
-    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+    awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
     ;;
   *)
-    die "unknown mode '$MODE' - use: ./run.sh [dev|prod|install|test|clean]"
+    die "unknown mode '$MODE' - use: ./run.sh [dev|vlm|prod|samples|import DIR|install|test|clean]"
     ;;
 esac

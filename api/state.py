@@ -43,6 +43,21 @@ def save_settings(s: Settings) -> None:
         db.commit()
 
 
+def apply_env_overrides(s: Settings) -> None:
+    """Environment variables set at launch (e.g. by run.sh) win over settings saved in the database."""
+    env = os.environ
+    if env.get("LPR_ASSISTANT_PROVIDER"):
+        s.assistant.provider = env["LPR_ASSISTANT_PROVIDER"]
+        s.assistant.base_url = env.get("LPR_ASSISTANT_URL", s.assistant.base_url)
+        s.assistant.model = env.get("LPR_ASSISTANT_MODEL", s.assistant.model)
+        s.assistant.api_key = env.get("LPR_ASSISTANT_KEY", s.assistant.api_key)
+    if env.get("LPR_FALLBACK_PROVIDER"):
+        s.fallback.provider = env["LPR_FALLBACK_PROVIDER"]
+        s.fallback.base_url = env.get("LPR_VLM_URL", s.fallback.base_url)
+        s.fallback.model = env.get("LPR_VLM_MODEL", s.fallback.model)
+        s.fallback.api_key = env.get("LPR_VLM_KEY", s.fallback.api_key)
+
+
 class Runtime:
     def __init__(self) -> None:
         self.settings = Settings()
@@ -58,6 +73,7 @@ class Runtime:
 
     def init(self) -> None:
         self.settings = load_settings()
+        apply_env_overrides(self.settings)
         self.pipeline = Pipeline(self.settings)
 
     def update_settings(self, s: Settings) -> None:
