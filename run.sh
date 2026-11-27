@@ -4,10 +4,12 @@
 #  One script to install everything and start the backend + frontend.
 #
 #  Usage:
-#    ./run.sh              install (if needed), fetch real sample photos/videos (first run), start backend + frontend
-#    ./run.sh vlm          same, plus a local vision-language model (Ollama) for Ask the records / Ask about this image
+#    ./run.sh              install (if needed), fetch real sample photos/videos, set up the local vision-language
+#                          model when Ollama is installed (download, start, warm up, test), start backend + frontend
+#    ./run.sh vlm          same, but stop with an explanation if the model cannot be set up
 #    ./run.sh prod         build the dashboard and serve everything from the backend on one port (add WITH_VLM=1 for the model)
-#    ./run.sh samples      download more openly licensed photos/videos from Wikimedia Commons into samples/
+#    ./run.sh samples      top up openly licensed photos/videos from Wikimedia Commons into samples/
+#    ./run.sh model        only set up and test the Ollama model, then exit
 #    ./run.sh import DIR   copy your own photos/videos (e.g. campus gate footage) into samples/
 #    ./run.sh install      only install / update dependencies
 #    ./run.sh test         run the test suite
@@ -19,7 +21,7 @@
 #    LPR_DATA_DIR=./data                    database, evidence crops and settings
 #    FETCH_SAMPLES=0                        do not download sample media on first run
 #    SAMPLE_PHOTOS=30  SAMPLE_VIDEOS=5      how many to download
-#    WITH_VLM=1                             same as the "vlm" mode
+#    WITH_VLM=0                             skip the vision-language model even if Ollama is installed
 #    VLM_MODEL=qwen2.5vl:3b                 Ollama model (about 3 GB; fits an 8 GB Mac)
 #    VLM_FALLBACK=1                         also use that model as the fallback plate reader
 #    AUTOSTART_SIM=1                        start the demo (synthetic) camera on launch
@@ -35,7 +37,7 @@ cd "$ROOT"
 MODE="${1:-dev}"
 ARG2="${2:-}"
 if [ "$MODE" = "vlm" ]; then MODE="dev"; WITH_VLM=1; fi
-WITH_VLM="${WITH_VLM:-0}"
+WITH_VLM="${WITH_VLM:-auto}"     # auto: use Ollama when it is installed
 VLM_MODEL="${VLM_MODEL:-qwen2.5vl:3b}"
 OLLAMA_URL="http://127.0.0.1:11434"
 BACKEND_PORT="${BACKEND_PORT:-8000}"
@@ -164,8 +166,10 @@ fetch_samples() {
 }
 
 ensure_samples() {
+  # drop earlier downloads that are not road or vehicle footage (your own files are never touched)
+  "$VENV/bin/python" scripts/fetch_samples.py prune | sed 's/^/  /' || true
   sample_counts
-  if [ "$N_PHOTOS" -eq 0 ] && [ "$N_VIDEOS" -eq 0 ] && [ "${FETCH_SAMPLES:-1}" != "0" ]; then
+  if { [ "$N_PHOTOS" -eq 0 ] || [ "$N_VIDEOS" -eq 0 ]; } && [ "${FETCH_SAMPLES:-1}" != "0" ]; then
     fetch_samples
     sample_counts
   fi
@@ -179,29 +183,73 @@ ensure_samples() {
 # ---------------------------------------------------------------------------------- vision-language model (optional)
 ollama_up() { curl -s -m 2 "$OLLAMA_URL/api/tags" >/dev/null 2>&1; }
 
+vlm_fail() {   # vlm_fail MESSAGE: in "vlm" mode stop, otherwise fall back to the offline parser
+  warn "$1"
+  if [ "$WITH_VLM" = "1" ]; then die "the vision-language model could not be set up (see above)"; fi
+  warn "continuing with the offline parser for Ask the records"
+}
+
+version_ge() {  # version_ge A B: true when A >= B (dotted numbers)
+  [ "$(printf '%s\n%s\n' "$2" "$1" | sort -t. -k1,1n -k2,2n -k3,3n | head -n1)" = "$2" ]
+}
+
 setup_vlm() {
-  [ "$WITH_VLM" = "1" ] || return 0
-  step "Vision-language model ($VLM_MODEL via Ollama)"
+  [ "$WITH_VLM" = "0" ] && return 0
   if ! command -v ollama >/dev/null 2>&1; then
-    warn "Ollama is not installed, so the assistant uses the offline parser. Install it, then run ./run.sh vlm again:"
-    warn "  macOS: brew install ollama   (or https://ollama.com/download)   Linux: curl -fsSL https://ollama.com/install.sh | sh"
+    if [ "$WITH_VLM" = "1" ]; then
+      warn "Ollama is not installed. macOS: brew install ollama (or https://ollama.com/download). Linux: curl -fsSL https://ollama.com/install.sh | sh"
+      die "install Ollama, then run ./run.sh again"
+    fi
+    return 0
+  fi
+  step "Vision-language model ($VLM_MODEL via Ollama)"
+  local ver
+  ver="$(ollama --version 2>/dev/null | grep -Eo '[0-9]+\.[0-9]+(\.[0-9]+)?' | head -n1 || true)"
+  if [ -n "$ver" ] && ! version_ge "$ver" "0.7.0"; then
+    vlm_fail "Ollama $ver is too old for vision models (needs 0.7.0 or newer). Update it: brew upgrade ollama"
     return 0
   fi
   if ! ollama_up; then
-    ollama serve >/dev/null 2>&1 &
+    OLLAMA_KEEP_ALIVE="${OLLAMA_KEEP_ALIVE:-30m}" ollama serve >/dev/null 2>&1 &
     OLLAMA_PID=$!
     PIDS="$PIDS $OLLAMA_PID"
     local i
-    for i in $(seq 1 20); do ollama_up && break; sleep 1; done
-    ollama_up || { warn "could not start ollama serve; using the offline parser"; return 0; }
-    ok "started ollama serve"
+    for i in $(seq 1 30); do ollama_up && break; sleep 1; done
+    if ! ollama_up; then vlm_fail "could not start 'ollama serve'"; return 0; fi
+    ok "started the Ollama server"
+  else
+    ok "Ollama server already running${ver:+ (version $ver)}"
   fi
   if ! ollama list 2>/dev/null | awk 'NR>1 {print $1}' | grep -qx "$VLM_MODEL"; then
     ok "downloading $VLM_MODEL (first time only, about 3 GB)"
-    ollama pull "$VLM_MODEL" || { warn "could not download $VLM_MODEL; using the offline parser"; return 0; }
+    if ! ollama pull "$VLM_MODEL"; then vlm_fail "could not download $VLM_MODEL"; return 0; fi
+  fi
+  ok "model $VLM_MODEL is installed; loading it and sending a test question"
+  # Warm the model into memory (kept for 30 min), then ask one question through the OpenAI-compatible
+  # endpoint the app itself uses, so a broken setup shows up here instead of on the first question.
+  if ! "$VENV/bin/python" - "$OLLAMA_URL" "$VLM_MODEL" <<'PY'
+import json, sys, time, urllib.request
+base, model = sys.argv[1], sys.argv[2]
+def post(path, body, timeout):
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+t = time.time()
+post("/api/generate", {"model": model, "prompt": "Reply with OK.", "stream": False, "keep_alive": "30m"}, 300)
+loaded = time.time() - t
+t = time.time()
+r = post("/v1/chat/completions", {"model": model, "temperature": 0, "max_tokens": 40, "messages": [
+    {"role": "user", "content": "In one short sentence: what is a vehicle registration plate?"}]}, 120)
+answer = (r["choices"][0]["message"]["content"] or "").strip().replace("\n", " ")
+print(f"  model loaded in {loaded:.0f} s; test answer in {time.time() - t:.1f} s: {answer[:110]}")
+sys.exit(0 if answer else 1)
+PY
+  then
+    vlm_fail "$VLM_MODEL did not answer the test question"
+    return 0
   fi
   export LPR_ASSISTANT_PROVIDER=openai_compatible LPR_ASSISTANT_URL="$OLLAMA_URL/v1" LPR_ASSISTANT_MODEL="$VLM_MODEL"
-  ok "assistant connected: Ask the records and Ask about this image use $VLM_MODEL"
+  ok "assistant connected: Ask the records and Ask about this image now use $VLM_MODEL"
   if [ "${VLM_FALLBACK:-0}" = "1" ]; then
     export LPR_FALLBACK_PROVIDER=openai_compatible LPR_VLM_URL="$OLLAMA_URL/v1" LPR_VLM_MODEL="$VLM_MODEL"
     ok "fallback plate reader also uses $VLM_MODEL"
@@ -309,8 +357,17 @@ case "$MODE" in
     check_prereqs; install_backend; install_frontend
     ok "Done. Start with ./run.sh"
     ;;
+  model)
+    check_prereqs; install_backend
+    trap cleanup INT TERM EXIT
+    WITH_VLM=1 setup_vlm
+    PIDS=""   # leave the Ollama server running for the next ./run.sh
+    ok "model ready. Start the app with ./run.sh"
+    ;;
   samples)
-    check_prereqs; install_backend; fetch_samples; sample_counts
+    check_prereqs; install_backend
+    "$VENV/bin/python" scripts/fetch_samples.py prune | sed 's/^/  /' || true
+    fetch_samples; sample_counts
     ok "$N_PHOTOS photos and $N_VIDEOS videos in samples/"
     ;;
   import)
@@ -351,6 +408,6 @@ case "$MODE" in
     awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
     ;;
   *)
-    die "unknown mode '$MODE' - use: ./run.sh [dev|vlm|prod|samples|import DIR|install|test|clean]"
+    die "unknown mode '$MODE' - use: ./run.sh [dev|vlm|prod|model|samples|import DIR|install|test|clean]"
     ;;
 esac

@@ -59,21 +59,26 @@ backend on :8000 and the dashboard on :5173. Ctrl+C stops everything it started.
 
 | Command | What it does |
 |---|---|
-| `./run.sh` | install if needed, fetch sample media on first run, start backend + dashboard at http://localhost:5173 |
-| `./run.sh vlm` | the same, plus a local vision-language model through Ollama (`qwen2.5vl:3b`, about 3 GB) for **Ask the records** and **Ask about this image** |
+| `./run.sh` | install if needed, fetch sample media, and, if Ollama is installed, download, start, warm up and test the vision-language model (`qwen2.5vl:3b`, about 3 GB); then start backend + dashboard at http://localhost:5173 |
+| `./run.sh vlm` | the same, but stop with an explanation if the model cannot be set up |
+| `./run.sh model` | only set up and test the model, then exit (the Ollama server keeps running) |
 | `./run.sh prod` | build the dashboard and serve everything from the backend at http://localhost:8000 (`WITH_VLM=1` adds the model) |
-| `./run.sh samples` | download more photos and videos from Wikimedia Commons |
+| `./run.sh samples` | top up photos and videos from Wikimedia Commons (road and vehicle footage only; unrelated files are removed) |
 | `./run.sh import DIR` | copy your own photos and videos (for example campus gate footage) into `samples/` |
 | `./run.sh install` | install or update dependencies only |
 | `./run.sh test` | run the test suite |
 | `./run.sh clean` | remove `.venv`, `web/node_modules` and `web/dist` (keeps `data/` and `samples/`) |
 
 Options: `BACKEND_PORT=8010 FRONTEND_PORT=5180`, `PYTHON=python3.11`, `FETCH_SAMPLES=0` (no download),
-`SAMPLE_PHOTOS=30 SAMPLE_VIDEOS=5`, `VLM_MODEL=...`, `VLM_FALLBACK=1` (also use the model as the fallback plate
+`SAMPLE_PHOTOS=30 SAMPLE_VIDEOS=5`, `WITH_VLM=0` (skip the model), `VLM_MODEL=...`, `VLM_FALLBACK=1` (also use the model as the fallback plate
 reader), `AUTOSTART_SIM=1` (start the demo camera), `FORCE_INSTALL=1`. `./run.sh help` lists them.
 
-For `./run.sh vlm`, install Ollama first (`brew install ollama` on macOS). Without it the script says so and the
-assistant uses its offline parser.
+The model needs Ollama 0.7 or newer (`brew install ollama` or `brew upgrade ollama` on macOS). Without Ollama the
+assistant uses its offline parser, and `./run.sh vlm` explains how to install it.
+
+**Deleting records**: administrators can delete one pass (bin icon on its row in Search passes, or Erase in the
+evidence view) or several at once (tick them, then Delete selected). A reason is required; the audit log keeps it,
+without the plate text.
 
 ### Manual setup
 ```bash

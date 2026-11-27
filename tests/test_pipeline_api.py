@@ -87,3 +87,20 @@ def test_websocket_rejects_bad_token(client):
     with pytest.raises(WebSocketDisconnect):
         with client.websocket_connect("/api/v1/stream?token=bad") as ws:
             ws.receive_text()
+
+
+def test_admin_bulk_delete_removes_records_and_evidence(client):
+    adm, op = token(client, "admin"), token(client, "operator")
+    ids = []
+    for seed in (31, 32):
+        ev = client.post(f"/api/v1/recognize/sample?condition=day&store=true&seed={seed}", headers=adm).json()["event"]
+        ids.append(ev["id"])
+    assert client.post("/api/v1/events/delete", json={"ids": ids, "reason": "test data"}, headers=op).status_code == 403
+    assert client.post("/api/v1/events/delete", json={"ids": ids, "reason": ""}, headers=adm).status_code == 422
+    r = client.post("/api/v1/events/delete", json={"ids": ids + ["missing-id"], "reason": "test data"}, headers=adm).json()
+    assert r == {"deleted": 2, "not_found": 1}
+    for i in ids:
+        assert client.get(f"/api/v1/events/{i}", headers=adm).status_code == 404
+    log = client.get("/api/v1/audit?action=erase_events", headers=adm).json()["items"][0]
+    assert log["detail"]["reason"] == "test data" and "plate" not in str(log["detail"]).lower()
+    assert client.get("/api/v1/audit/verify", headers=adm).json()["ok"]

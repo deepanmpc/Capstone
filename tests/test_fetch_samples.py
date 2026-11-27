@@ -31,9 +31,10 @@ class Fake(BaseHTTPRequestHandler):
             q = urllib.parse.parse_qs(u.query)
             search = q.get("gsrsearch", [""])[0]
             if "filetype:video" in search:
-                pages = [page("File:Traffic in Bangalore.webm", "video/webm", "CC BY-SA 4.0", "/v.webm")]
+                pages = [page("File:Chemical traffic light.webm", "video/webm", "CC BY 4.0", "/v.webm"),
+                         page("File:Traffic in Bangalore.webm", "video/webm", "CC BY-SA 4.0", "/v.webm")]
             elif q.get("gcmtitle", [""])[0] == "Category:Vehicle registration plates of India":
-                pages = [page("File:KL 07 plate.jpg", "image/jpeg", "CC BY 2.0", "/a.jpg"),
+                pages = [page("File:KL 07 car number plate.jpg", "image/jpeg", "CC BY 2.0", "/a.jpg"),
                          page("File:Non commercial plate.jpg", "image/jpeg", "CC BY-NC 2.0", "/b.jpg"),
                          page("File:Plate diagram.svg", "image/svg+xml", "CC0", "/c.svg")]
             else:
@@ -76,12 +77,13 @@ def test_fetch_keeps_free_licences_and_records_attribution(fetcher):
     mod.fetch_commons(n_photos=5, n_videos=2, max_video_mb=10)
     photos = sorted(os.listdir(os.path.join(samples, "photos")))
     videos = sorted(os.listdir(os.path.join(samples, "videos")))
-    assert photos == ["KL_07_plate.jpg"]                # NC licence and SVG rejected
-    assert videos == ["Traffic_in_Bangalore.webm"]
+    assert photos == ["KL_07_car_number_plate.jpg"]      # NC licence and SVG rejected
+    assert videos == ["Traffic_in_Bangalore.webm"]       # "Chemical traffic light" rejected as unrelated
     rows = {r["filename"]: r for r in csv.DictReader(open(os.path.join(samples, "manifest.csv")))}
-    assert rows["KL_07_plate.jpg"]["licence"] == "CC BY 2.0" and rows["KL_07_plate.jpg"]["author"] == "Jane Doe"
-    assert rows["KL_07_plate.jpg"]["source_url"].startswith("https://commons.wikimedia.org/wiki/")
-    assert rows["KL_07_plate.jpg"]["plate"] == ""         # never invented
+    r = rows["KL_07_car_number_plate.jpg"]
+    assert r["licence"] == "CC BY 2.0" and r["author"] == "Jane Doe"
+    assert r["source_url"].startswith("https://commons.wikimedia.org/wiki/")
+    assert r["plate"] == ""                              # never invented
 
 
 def test_second_run_does_not_duplicate(fetcher):
@@ -100,3 +102,23 @@ def test_import_own_files(fetcher, tmp_path):
     mod.import_dir(str(tmp_path))
     assert os.listdir(os.path.join(samples, "photos")) == ["gate1.jpg"]
     assert os.listdir(os.path.join(samples, "videos")) == ["clip.mp4"]
+
+
+def test_prune_removes_unrelated_downloads_only(fetcher):
+    mod, samples = fetcher
+    os.makedirs(os.path.join(samples, "videos"), exist_ok=True)
+    open(os.path.join(samples, "videos", "Chemical_traffic_light.webm"), "wb").write(b"x")
+    open(os.path.join(samples, "videos", "my_gate.mp4"), "wb").write(b"x")
+    mod.save_manifest({
+        "Chemical_traffic_light.webm": {"filename": "Chemical_traffic_light.webm",
+                                        "source_url": "https://commons.wikimedia.org/wiki/File:Chemical_traffic_light.webm"},
+        "my_gate.mp4": {"filename": "my_gate.mp4", "source_url": "own recording"}})
+    assert mod.prune() == 1
+    assert os.listdir(os.path.join(samples, "videos")) == ["my_gate.mp4"]
+
+
+def test_tops_up_instead_of_adding_again(fetcher):
+    mod, samples = fetcher
+    mod.fetch_commons(1, 1, 10)
+    mod.fetch_commons(1, 1, 10)      # already at the requested totals
+    assert len(os.listdir(os.path.join(samples, "photos"))) == 1

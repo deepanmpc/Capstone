@@ -14,7 +14,7 @@ from api import audit
 from api.security import Principal, require
 from api.state import RT, TRACE_DIR, event_to_dict
 from lpr import grammar
-from store.models import CROP_DIR, Event, Review, SessionLocal
+from store.models import CROP_DIR, Alert, Event, Review, SessionLocal
 
 router = APIRouter(tags=["events"])
 STATUSES = {"accepted_fast", "fallback_resolved", "review_pending", "operator_corrected"}
@@ -143,6 +143,21 @@ def review_event(event_id: str, body: ReviewIn, p: Principal = Depends(require("
     return out
 
 
+def _erase(db, e: Event) -> None:
+    """Delete one event, its readings, reviews and evidence files (crop only if no other event shares it)."""
+    if e.crop_path:
+        path = os.path.join(CROP_DIR, e.crop_path)
+        others = db.query(Event).filter(Event.crop_path == e.crop_path, Event.id != e.id).count()
+        if os.path.exists(path) and not others:
+            os.remove(path)
+    for k in ("rectified", "enhanced"):
+        tp = os.path.join(TRACE_DIR, f"{e.id}_{k}.jpg")
+        if os.path.exists(tp):
+            os.remove(tp)
+    db.query(Alert).filter(Alert.event_id == e.id).delete()
+    db.delete(e)
+
+
 @router.delete("/events/{event_id}", status_code=204)
 def erase_event(event_id: str, reason: str = Query(..., min_length=3, max_length=300),
                 p: Principal = Depends(require("admin"))):
@@ -151,19 +166,35 @@ def erase_event(event_id: str, reason: str = Query(..., min_length=3, max_length
         e = db.get(Event, event_id)
         if not e:
             raise HTTPException(404, "Event not found")
-        if e.crop_path:
-            path = os.path.join(CROP_DIR, e.crop_path)
-            others = db.query(Event).filter(Event.crop_path == e.crop_path, Event.id != e.id).count()
-            if os.path.exists(path) and not others:
-                os.remove(path)
-        for k in ("rectified", "enhanced"):
-            tp = os.path.join(TRACE_DIR, f"{e.id}_{k}.jpg")
-            if os.path.exists(tp):
-                os.remove(tp)
-        db.delete(e)
+        _erase(db, e)
         db.commit()
         audit.write(db, p.username, "erase_event", event_id, {"reason": reason})
+    RT.broadcast({"type": "deleted", "ids": [event_id]})
     return Response(status_code=204)
+
+
+class BulkDeleteIn(BaseModel):
+    ids: list[str] = Field(min_length=1, max_length=500)
+    reason: str = Field(min_length=3, max_length=300)
+
+
+@router.post("/events/delete")
+def erase_events(body: BulkDeleteIn, p: Principal = Depends(require("admin"))):
+    """Delete several records at once (admin). Each deletion is audit-logged with the reason, without plate text."""
+    deleted, missing = [], 0
+    with SessionLocal() as db:
+        for eid in dict.fromkeys(body.ids):
+            e = db.get(Event, eid)
+            if not e:
+                missing += 1
+                continue
+            _erase(db, e)
+            deleted.append(eid)
+        db.commit()
+        audit.write(db, p.username, "erase_events", f"{len(deleted)} events", {"reason": body.reason, "ids": deleted})
+    if deleted:
+        RT.broadcast({"type": "deleted", "ids": deleted})
+    return {"deleted": len(deleted), "not_found": missing}
 
 
 @router.get("/review-queue")

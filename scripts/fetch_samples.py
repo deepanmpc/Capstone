@@ -51,7 +51,38 @@ PHOTO_CATEGORIES = [
     "Auto rickshaws in India",
 ]
 PHOTO_SEARCHES = ["India number plate car", "Indian registration plate", "India licence plate vehicle", "HSRP plate India"]
-VIDEO_SEARCHES = ["traffic India", "road traffic Bangalore", "traffic Mumbai", "traffic Delhi", "cars India road", "toll plaza India"]
+# Videos: road-traffic categories first, then searches whose titles must also name India or an Indian place.
+VIDEO_CATEGORY_SEARCHES = ['incategory:"Videos of road traffic in India"', 'incategory:"Road traffic in India"',
+                           'incategory:"Videos of traffic in India"', 'incategory:"Videos of streets in India"']
+VIDEO_SEARCHES = ["road traffic India", "street traffic Bangalore", "traffic Mumbai road", "traffic Delhi road",
+                  "cars on road India", "highway traffic India", "toll plaza India", "traffic junction Chennai"]
+
+# A title must describe vehicles or roads, and must not be about something else that shares a word with them
+# (e.g. "Chemical traffic light", a chemistry demonstration).
+RELEVANT = re.compile(r"\b(traffic|road|roads|street|streets|highway|expressway|flyover|junction|intersection|toll|"
+                      r"car|cars|vehicle|vehicles|auto[- ]?rickshaws?|rickshaws?|taxis?|cabs?|bus|buses|trucks?|lorry|lorries|"
+                      r"scooters?|motorcycles?|motorbikes?|bikes?|two[- ]wheelers?|parking|number plates?|registration plates?|"
+                      r"licen[cs]e plates?|hsrp)\b", re.I)
+IRRELEVANT = re.compile(r"\b(chemical|chemistry|reaction|experiment|laborator(y|ies)|lab|toy|toys|game|gameplay|animation|"
+                        r"animated|cartoon|diagram|map|maps|logo|icon|simulation|simulator|rendering|render|3d|model railway|"
+                        r"lego|drawing|painting|sketch|screenshot|font|typeface)\b", re.I)
+INDIA = re.compile(r"\b(india|indian|delhi|mumbai|bombay|bangalore|bengaluru|chennai|madras|kolkata|calcutta|hyderabad|"
+                   r"pune|kerala|kochi|cochin|goa|jaipur|ahmedabad|lucknow|karnataka|tamil|andhra|telangana|gujarat|"
+                   r"maharashtra|punjab|rajasthan|vijayawada|guntur|visakhapatnam|vizag|mysore|mysuru|noida|gurgaon|"
+                   r"gurugram|chandigarh|bhopal|indore|patna|varanasi|agra|kanpur|nagpur|surat|coimbatore|madurai|"
+                   r"thiruvananthapuram|trivandrum|kozhikode|mangalore|mangaluru|odisha|bhubaneswar|assam|guwahati)\b", re.I)
+
+
+def title_words(title: str) -> str:
+    base = re.sub(r"^File:", "", urllib.parse.unquote(title))
+    return re.sub(r"[_\-.]+", " ", os.path.splitext(base)[0])
+
+
+def relevant(title: str, need_india: bool) -> bool:
+    t = title_words(title)
+    if IRRELEVANT.search(t) or not RELEVANT.search(t):
+        return False
+    return bool(INDIA.search(t)) if need_india else True
 
 
 def _ssl_context():
@@ -166,6 +197,13 @@ def fetch_commons(n_photos: int, n_videos: int, max_video_mb: int) -> None:
     os.makedirs(PHOTOS, exist_ok=True); os.makedirs(VIDEOS, exist_ok=True)
     rows = load_manifest()
     seen = {r.get("source_url") for r in rows.values()}
+    # top up to the requested totals instead of adding the full amount on every run
+    have_p = len([f for f in os.listdir(PHOTOS) if f.lower().endswith(PHOTO_EXT)])
+    have_v = len([f for f in os.listdir(VIDEOS) if f.lower().endswith(VIDEO_EXT)])
+    n_photos, n_videos = max(0, n_photos - have_p), max(0, n_videos - have_v)
+    if not n_photos and not n_videos:
+        print(f"Already have {have_p} photos and {have_v} videos; nothing to download.")
+        return
 
     def take(cands: list[dict], folder: str, limit: int, video: bool) -> int:
         got = 0
@@ -173,6 +211,8 @@ def fetch_commons(n_photos: int, n_videos: int, max_video_mb: int) -> None:
             if got >= limit:
                 break
             if c["page"] in seen or not FREE.match(c["licence"] or ""):
+                continue
+            if not relevant(c["title"], c.get("need_india", True)):
                 continue
             if video and (not c["mime"].startswith("video/") or c["size"] > max_video_mb * 1e6):
                 continue
@@ -198,14 +238,18 @@ def fetch_commons(n_photos: int, n_videos: int, max_video_mb: int) -> None:
 
     print("Photos")
     cands: list[dict] = []
-    for cat in PHOTO_CATEGORIES:
-        cands += file_infos({"generator": "categorymembers", "gcmtitle": f"Category:{cat}", "gcmtype": "file", "gcmlimit": 50}, False)
+    for cat in PHOTO_CATEGORIES:   # Indian categories: the place is known, the title still has to show vehicles
+        cands += [dict(c, need_india=False) for c in
+                  file_infos({"generator": "categorymembers", "gcmtitle": f"Category:{cat}", "gcmtype": "file", "gcmlimit": 50}, False)]
     for q in PHOTO_SEARCHES:
         cands += file_infos({"generator": "search", "gsrnamespace": 6, "gsrsearch": f"{q} filetype:bitmap", "gsrlimit": 50}, False)
     n_p = take(cands, PHOTOS, n_photos, False)
 
     print("Videos")
     cands = []
+    for q in VIDEO_CATEGORY_SEARCHES:
+        cands += [dict(c, need_india=False) for c in
+                  file_infos({"generator": "search", "gsrnamespace": 6, "gsrsearch": f"{q} filetype:video", "gsrlimit": 30}, True)]
     for q in VIDEO_SEARCHES:
         cands += file_infos({"generator": "search", "gsrnamespace": 6, "gsrsearch": f"{q} filetype:video", "gsrlimit": 30}, True)
     n_v = take(cands, VIDEOS, n_videos, True)
@@ -213,6 +257,29 @@ def fetch_commons(n_photos: int, n_videos: int, max_video_mb: int) -> None:
     print(f"\nAdded {n_p} photos and {n_v} videos. Attribution is in {os.path.relpath(MANIFEST, ROOT)}.")
     print("Not every result will show a readable plate: look through samples/photos, delete the ones that don't,")
     print("and fill in the `plate` column for the ones you want scored.")
+
+
+def prune() -> int:
+    """Remove earlier Commons downloads whose title fails the relevance check. Your own files are never touched."""
+    rows = load_manifest()
+    removed = 0
+    for name, r in list(rows.items()):
+        src = r.get("source_url") or ""
+        if "commons.wikimedia.org" not in src:
+            continue
+        title = src.rsplit("/", 1)[-1]
+        if relevant(title, need_india=False):
+            continue
+        for folder in (PHOTOS, VIDEOS):
+            path = os.path.join(folder, name)
+            if os.path.exists(path):
+                os.remove(path)
+        del rows[name]
+        removed += 1
+        print(f"  - removed {name} (not road or vehicle footage)")
+    if removed:
+        save_manifest(rows)
+    return removed
 
 
 def import_dir(src: str) -> None:
@@ -242,9 +309,13 @@ def main() -> None:
     c.add_argument("--max-video-mb", type=int, default=60)
     i = sub.add_parser("import", help="copy your own photos/videos into samples/")
     i.add_argument("folder")
+    sub.add_parser("prune", help="remove earlier downloads that are not road or vehicle footage")
     a = ap.parse_args()
     if a.cmd == "commons":
         fetch_commons(a.photos, a.videos, a.max_video_mb)
+    elif a.cmd == "prune":
+        n = prune()
+        print(f"Removed {n} unrelated file{'s' if n != 1 else ''}." if n else "All downloaded samples look relevant.")
     else:
         import_dir(a.folder)
 
