@@ -86,7 +86,7 @@ class ClassicalDetector(PlateDetector):
             from .ocr import get_engine, RapidOcrEngine
             eng = get_engine()
             if isinstance(eng, RapidOcrEngine):
-                self._db = eng._ocr.text_detector
+                self._db = eng._det
         except Exception:
             self._db = None
 

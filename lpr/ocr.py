@@ -66,9 +66,17 @@ class RapidOcrEngine(OcrEngine):
         self._lock = threading.Lock()
         models = os.listdir(os.path.join(os.path.dirname(ro.__file__), "models"))
         rec = [m for m in models if "rec" in m]
-        self.version = f"rapidocr-onnxruntime {getattr(ro, '__version__', '')} {rec[0] if rec else ''}".strip()
+        try:
+            from importlib.metadata import version as _v
+            ver = _v("rapidocr_onnxruntime")
+        except Exception:  # pragma: no cover
+            ver = getattr(ro, "__version__", "")
+        self.version = f"rapidocr-onnxruntime {ver} {rec[0] if rec else ''}".strip()
         self._capture: list = []
-        rec_engine = self._ocr.text_recognizer
+        # rapidocr_onnxruntime <=1.2 names it text_recognizer, >=1.3 (PP-OCRv4 builds) text_rec
+        self._rec = getattr(self._ocr, "text_recognizer", None) or getattr(self._ocr, "text_rec")
+        self._det = getattr(self._ocr, "text_detector", None) or getattr(self._ocr, "text_det", None)
+        rec_engine = self._rec
         orig = rec_engine.postprocess_op
 
         capture = self._capture
@@ -100,7 +108,7 @@ class RapidOcrEngine(OcrEngine):
         t = time.perf_counter()
         with self._lock:
             self._capture.clear()
-            res, _ = self._ocr.text_recognizer([img])
+            res, _ = self._rec([img])
             preds = self._capture[-1] if self._capture else None
         raw, score = (res[0][0], float(res[0][1])) if res else ("", 0.0)
         probs = None

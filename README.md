@@ -48,20 +48,38 @@ fallback provider + connection test, cameras incl. RTSP, users, retention, demo 
 
 ## Run it
 
-### Quick start (laptop, incl. MacBook M2 8 GB)
+### One command
+Needs **Python 3.10–3.13** (3.11/3.12 recommended — they get the PP-OCRv4 models) and **Node.js 18+**.
+```bash
+./run.sh
+```
+It creates `.venv`, installs the Python and npm packages (skipped next time unless the lockfiles change), starts the
+backend on :8000 and the dashboard with hot reload on :5173, and stops both on Ctrl+C.
+
+| Command | What it does |
+|---|---|
+| `./run.sh` | install if needed, start backend + frontend dev server → http://localhost:5173 |
+| `./run.sh prod` | build the dashboard and serve everything from the backend → http://localhost:8000 |
+| `./run.sh install` | install / update dependencies only |
+| `./run.sh test` | run the test suite |
+| `./run.sh clean` | remove `.venv`, `web/node_modules`, `web/dist` (keeps `data/`) |
+
+Options: `BACKEND_PORT=8010 FRONTEND_PORT=5180 ./run.sh`, `PYTHON=python3.11 ./run.sh`, `AUTOSTART_SIM=1 ./run.sh`
+(starts the simulated camera), `FORCE_INSTALL=1 ./run.sh`.
+
+### Manual setup
 ```bash
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements-dev.txt
 (cd web && npm ci && npm run build)
 uvicorn api.main:app --port 8000
 ```
-Open http://localhost:8000 and sign in with `admin / admin123` (also `operator / operator123`, `viewer / viewer123` —
+Sign in with `admin / admin123` (also `operator / operator123`, `viewer / viewer123` —
 change them in Settings → Users or with `LPR_ADMIN_PASSWORD` etc. before any pilot).
 
 Then: **Live gate → Start stream** runs the built-in camera simulator; **Settings → Data & system → Seed demo data**
 fills two weeks of history by running the real pipeline on synthetic plates; **Recognition lab** shows each step.
 
-Frontend hot-reload during development: `cd web && npm run dev` (proxies the API on :8000) → http://localhost:5173.
 
 ### Docker
 ```bash
