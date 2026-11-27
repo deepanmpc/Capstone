@@ -103,7 +103,7 @@ class CameraIn(BaseModel):
     id: str = Field(pattern="^[a-z0-9-]{2,32}$")
     name: str = Field(min_length=2, max_length=128)
     location: str = Field("", max_length=128)
-    kind: str = Field("rtsp", pattern="^(rtsp|file|simulator|upload)$")
+    kind: str = Field("rtsp", pattern="^(rtsp|file|folder|simulator|upload)$")
     source: str = Field("", max_length=512)
     line_frac: float = Field(0.55, ge=0.05, le=0.95)
     enabled: bool = True
@@ -116,7 +116,14 @@ def _cam(c: Camera) -> dict:
         scheme, rest = src.split("://", 1) if "://" in src else ("", src)
         src = f"{scheme}://***@{rest.split('@', 1)[1]}"
     st = STREAMS.get(c.id, {})
-    return {"id": c.id, "name": c.name, "location": c.location, "kind": c.kind, "source": src, "line_frac": c.line_frac,
+    clips = None
+    if c.kind in ("folder", "file"):
+        from api.routes.ingest import _resolve_source
+        from api.routes.samples import VIDEO_EXT
+        path = _resolve_source(c.source)
+        clips = (len([f for f in os.listdir(path) if f.lower().endswith(VIDEO_EXT)]) if os.path.isdir(path)
+                 else int(os.path.isfile(path)))
+    return {"clips": clips, "clip": st.get("clip"), "synthetic": c.kind == "simulator","id": c.id, "name": c.name, "location": c.location, "kind": c.kind, "source": src, "line_frac": c.line_frac,
             "enabled": c.enabled, "running": bool(st.get("running")), "fps": st.get("fps", 0), "stream_error": st.get("error"),
             "events_session": st.get("events", 0)}
 

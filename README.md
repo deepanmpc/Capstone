@@ -97,6 +97,19 @@ Settings → Fallback → *OpenAI-compatible VLM*, then **Save & test**.
 * **No GPU at all:** the default *local multi-view re-reader* keeps the hybrid pipeline working end-to-end (it re-reads
   the crop under several transforms and votes). It is **not** a VLM and every event says which reader was used.
 
+### Real photos and videos (sample library)
+`samples/photos` feeds the Recognition lab's **Real photos** tab (read one, or **Test all photos** for a scored run);
+`samples/videos` feeds the **Entry gate (recorded clips)** camera, which plays every clip at real speed like a live
+camera. The synthetic camera stays available as **Demo: synthetic plates**. Fill the folders with openly licensed
+media (attribution is written to `samples/manifest.csv`) or with your own recordings:
+```bash
+python scripts/fetch_samples.py commons --photos 30 --videos 5
+```
+```bash
+python scripts/fetch_samples.py import ~/gate-footage
+```
+Record the true plate for a photo with **Set true plate** (or the `plate` column) so reads can be scored. See `samples/README.md`.
+
 ### Real cameras
 Settings → Cameras → add `kind = rtsp`, `source = rtsp://user:pass@ip:554/Streaming/Channels/101` (credentials are
 never echoed back), set the entry/exit line position, then Start on the Live page. Reconnect uses exponential back-off ≤ 10 s.

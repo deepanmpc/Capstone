@@ -6,6 +6,7 @@ import {
 import { DragEvent, useEffect, useRef, useState } from "react";
 import { useApp } from "../App";
 import { DecisionFlow } from "../components/EventDrawer";
+import { PhotoLibrary, VideoLibrary } from "../components/SampleLibrary";
 import { Card, CharConf, Chip, ConfBar, Empty, PageHeader, Plate, ReasonChip, Segmented, SourceChip, Spinner, StatusChip, Switch, useToast } from "../components/ui";
 import { api, EventItem } from "../lib/api";
 import { fmtTime, ms, REASON_META } from "../lib/format";
@@ -51,7 +52,7 @@ function ImageResult({ r }: { r: any }) {
             </div>
             {r.ground_truth && (
               <div className={clsx("rounded border px-4 py-3", correct ? "border-ok/40 bg-ok/10" : "border-bad/40 bg-bad/10")}>
-                <div className="text-xs text-muted">Ground truth (synthetic)</div>
+                <div className="text-xs text-muted">{r.sample ? "True plate (from manifest)" : "Ground truth (synthetic)"}</div>
                 <div className="font-mono font-bold flex items-center gap-2">{r.ground_truth}{correct ? <Check size={16} className="text-ok" /> : <X size={16} className="text-bad" />}</div>
               </div>
             )}
@@ -123,6 +124,7 @@ function ImageLab() {
   const [busy, setBusy] = useState<string | null>(null);
   const [res, setRes] = useState<any>(null);
   const [drag, setDrag] = useState(false);
+  const [source, setSource] = useState<"real" | "upload" | "synthetic">("real");
   const input = useRef<HTMLInputElement>(null);
 
   const upload = async (f: File) => {
@@ -141,18 +143,37 @@ function ImageLab() {
   };
   const onDrop = (e: DragEvent) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files[0]; if (f) upload(f); };
 
+  const config = (
+    <div className="flex flex-wrap items-center gap-4">
+      <span className="text-sm text-muted">Configuration</span>
+      <Segmented label="Pipeline configuration" value={mode} onChange={setMode} options={[
+        { value: "hybrid", label: "Hybrid (A4)", title: "Router decides fast path vs fallback" },
+        { value: "ocr_only", label: "OCR only (A3)", title: "Never call the fallback" },
+        { value: "vlm_only", label: "Fallback only (A5)", title: "Fallback reads every crop" }]} />
+      <div className="w-56"><Switch checked={store} onChange={setStore} label="Store as event" /></div>
+    </div>
+  );
+
   return (
     <div className="space-y-6">
-      <div className="grid lg:grid-cols-[1.2fr_1fr] gap-6">
-        <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={onDrop}
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="text-sm text-muted">Photo source</span>
+        <Segmented label="Photo source" value={source} onChange={(v) => { setSource(v); }} options={[
+          { value: "real", label: "Real photos (samples folder)" }, { value: "upload", label: "Upload a photo" },
+          { value: "synthetic", label: "Synthetic demo" }]} />
+      </div>
+      {config}
+      {source === "real" && <PhotoLibrary mode={mode} store={store} onResult={(r) => { setRes(r); setTimeout(() => document.getElementById("lab-result")?.scrollIntoView({ behavior: "smooth" }), 50); }} />}
+      {source !== "real" && <div className="grid lg:grid-cols-[1.2fr_1fr] gap-6">
+        {source === "upload" && <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={onDrop}
           className={clsx("card border-2 border-dashed p-8 grid place-items-center text-center transition cursor-pointer", drag ? "border-brand bg-brand/5" : "border-line hover:border-brand/50")}
           onClick={() => input.current?.click()} role="button" tabIndex={0} onKeyDown={(e) => e.key === "Enter" && input.current?.click()} aria-label="Upload an image">
           <input ref={input} type="file" accept="image/*" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
           {busy === "upload" ? <Spinner size={28} /> : <ImageUp size={32} className="text-brand" />}
           <p className="font-medium mt-3">Drop a vehicle photo or a plate crop</p>
           <p className="text-sm text-muted mt-1">JPG / PNG up to 15 MB · processed on this server, never sent outside</p>
-        </div>
-        <Card title="Or try a generated sample" subtitle="Synthetic HSRP plates with known ground truth (dataset D3)">
+        </div>}
+        {source === "synthetic" && <Card title="Synthetic demo plates" subtitle="Generated HSRP-style scenes (dataset D3). Useful to see each stage; not real photos.">
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {SAMPLES.map((s) => (
               <button key={s.c} className="btn-ghost justify-start !py-2.5" disabled={!!busy} onClick={() => sample(s.c)}>
@@ -160,16 +181,9 @@ function ImageLab() {
               </button>
             ))}
           </div>
-        </Card>
-      </div>
-      <div className="flex flex-wrap items-center gap-4">
-        <span className="text-sm text-muted">Configuration</span>
-        <Segmented value={mode} onChange={setMode} options={[
-          { value: "hybrid", label: "Hybrid (A4)", title: "Router decides fast path vs fallback" },
-          { value: "ocr_only", label: "OCR only (A3)", title: "Never call the fallback" },
-          { value: "vlm_only", label: "Fallback only (A5)", title: "Fallback reads every crop" }]} />
-        <div className="w-56"><Switch checked={store} onChange={setStore} label="Store as event" /></div>
-      </div>
+        </Card>}
+      </div>}
+      <div id="lab-result" />
       {res ? <ImageResult r={res} /> : !busy && (
         <Card><Empty title="Run a recognition to see the full pipeline trace">Each stage (detection, rectification, OCR, grammar, routing and fallback) is shown with its output, confidence and time.</Empty></Card>
       )}
@@ -224,6 +238,7 @@ function VideoLab() {
         </div>
       </div>
       <div className="space-y-6">
+        <VideoLibrary onStarted={(j) => { setJobs((js) => [j, ...js]); setActive(j.id); setFrame(null); }} />
         <Card title="Jobs" pad={false}>
           {jobs.length === 0 ? <Empty icon={Upload} title="No video jobs yet" /> : (
             <div className="divide-y divide-line">{jobs.map((j) => (

@@ -237,7 +237,7 @@ function CamerasTab() {
             <Field label="ID" hint="lower-case, digits, dashes"><input className="input font-mono" value={edit.id} disabled={!isNew}
               onChange={(e) => setEdit({ ...edit, id: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })} placeholder="gate-3" /></Field>
             <Field label="Kind"><select className="input" value={edit.kind} onChange={(e) => setEdit({ ...edit, kind: e.target.value })}>
-              <option value="rtsp">RTSP camera</option><option value="file">Recorded file (loops)</option><option value="simulator">Simulator (synthetic traffic)</option><option value="upload">Manual upload</option></select></Field>
+              <option value="rtsp">RTSP camera</option><option value="file">Recorded file (loops at real speed)</option><option value="folder">Folder of recorded clips (e.g. samples/videos)</option><option value="simulator">Demo simulator (synthetic plates)</option><option value="upload">Manual upload</option></select></Field>
             <div className="col-span-2"><Field label="Name"><input className="input" value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="East Gate – Entry" /></Field></div>
             <div className="col-span-2"><Field label="Location"><input className="input" value={edit.location} onChange={(e) => setEdit({ ...edit, location: e.target.value })} /></Field></div>
             {(edit.kind === "rtsp" || edit.kind === "file") && <div className="col-span-2"><Field label="Source" hint={edit.kind === "rtsp" ? "rtsp://user:pass@10.0.0.20:554/Streaming/Channels/101" : "Absolute path on the edge node"}>

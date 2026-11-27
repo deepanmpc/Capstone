@@ -236,6 +236,61 @@ def _capture_frames(source: str, stop: threading.Event, st: dict, target_fps: fl
             time.sleep(1.0)  # loop recorded file
 
 
+def _clip_frames(source: str, stop: threading.Event, st: dict, target_fps: float = 8.0):
+    """Recorded clips played like a live camera.
+
+    `source` is one video file or a folder of clips (played in order, looping). Frames are taken at
+    wall-clock pace: when processing falls behind, the frames in between are dropped, exactly as a
+    live camera adapter drops frames under back-pressure (report C1). Clips therefore play at real
+    speed instead of slowing down to the speed of the CPU.
+    """
+    from api.routes.samples import VIDEO_EXT
+    idx, t0 = 0, time.time()
+    while not stop.is_set():
+        if os.path.isdir(source):
+            clips = sorted(os.path.join(source, f) for f in os.listdir(source) if f.lower().endswith(VIDEO_EXT))
+        else:
+            clips = [source] if os.path.isfile(source) else []
+        if not clips:
+            st["error"] = "No video clips found. Put MP4/WebM files in samples/videos (see samples/README.md)."
+            time.sleep(3.0)
+            continue
+        st["error"] = None
+        for clip in clips:
+            if stop.is_set():
+                return
+            cap = cv2.VideoCapture(clip)
+            if not cap.isOpened():
+                st["error"] = f"cannot open {os.path.basename(clip)}"
+                continue
+            st["clip"] = os.path.basename(clip)
+            fps = cap.get(cv2.CAP_PROP_FPS) or 25.0
+            start, pos, last_emit = time.time(), 0, -1.0
+            while not stop.is_set():
+                want = int((time.time() - start) * fps)      # frame that a live camera would be showing now
+                while pos < want:                             # drop frames we are too slow for
+                    if not cap.grab():
+                        break
+                    pos += 1
+                ok, frame = cap.read()
+                if not ok:
+                    break
+                pos += 1
+                ts = pos / fps
+                if ts - last_emit < 1.0 / target_fps:
+                    time.sleep(max(0.0, (last_emit + 1.0 / target_fps) - (time.time() - start)))
+                    continue
+                last_emit = ts
+                yield idx, time.time() - t0, frame
+                idx += 1
+            cap.release()
+            # a short gap between clips so one vehicle's track ends before the next clip starts
+            for _ in range(8):
+                if stop.is_set():
+                    return
+                time.sleep(0.05)
+
+
 def start_stream(camera_id: str, user: str) -> dict:
     with SessionLocal() as db:
         cam = db.get(Camera, camera_id)
@@ -263,7 +318,12 @@ def start_stream(camera_id: str, user: str) -> dict:
 
     def target():
         try:
-            gen = _sim_frames(stop, random.Random()) if kind == "simulator" else _capture_frames(source, stop, st)
+            if kind == "simulator":
+                gen = _sim_frames(stop, random.Random())
+            elif kind in ("folder", "file"):
+                gen = _clip_frames(_resolve_source(source), stop, st)
+            else:
+                gen = _capture_frames(source, stop, st)
             RT.pipeline.process_video(gen, on_event, None, "hybrid", line, on_frame=on_frame, should_stop=stop.is_set)
         except Exception as e:  # pragma: no cover
             st["error"] = str(e)
@@ -273,6 +333,17 @@ def start_stream(camera_id: str, user: str) -> dict:
     threading.Thread(target=target, daemon=True).start()
     RT.broadcast({"type": "stream", "stream": _stream_public(camera_id)})
     return _stream_public(camera_id)
+
+
+def _resolve_source(source: str) -> str:
+    """Relative paths in camera sources are resolved against the project root (e.g. samples/videos)."""
+    from api.routes.samples import ROOT, SAMPLES_DIR
+    if os.path.isabs(source):
+        return source
+    norm = source.replace("\\", "/").strip("/")
+    if norm == "samples" or norm.startswith("samples/"):      # honour LPR_SAMPLES_DIR
+        return os.path.join(SAMPLES_DIR, norm[len("samples"):].lstrip("/"))
+    return os.path.join(ROOT, source)
 
 
 def _stream_public(cid: str) -> dict:
@@ -316,7 +387,7 @@ class SeedIn(BaseModel):
 def seed_demo(body: SeedIn, p: Principal = Depends(require("admin"))):
     n = max(10, min(body.n, 600))
     job = new_job("seed", n=n, user=p.username)
-    ensure_camera("gate-2", "North Gate - Exit", "simulator", "North gate", "simulator")
+    ensure_camera("gate-2", "Demo exit: synthetic plates", "simulator", "Generated scenes, not a real camera", "simulator")
 
     def work(j):
         rng = random.Random()

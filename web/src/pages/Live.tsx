@@ -23,9 +23,18 @@ export default function Live() {
   const loadCams = () => api<any[]>("/cameras").then((c) => {
     const live = c.filter((x) => x.kind !== "upload");
     setCams(live);
-    setCam((cur) => cur || live.find((x) => x.running)?.id || live[0]?.id || "");
+    // prefer a running camera, then real recorded clips, then any real camera; the synthetic demo comes last
+    setCam((cur) => cur || live.find((x) => x.running)?.id || live.find((x) => x.kind === "folder" && x.clips)?.id
+      || live.find((x) => x.kind !== "simulator")?.id || live[0]?.id || "");
   });
   useEffect(() => { loadCams(); const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  // refresh processing rate and current clip while a stream runs
+  const anyRunning = cams.some((c) => c.running);
+  useEffect(() => {
+    if (!anyRunning) return;
+    const t = setInterval(() => { api<any[]>("/cameras").then((c) => setCams(c.filter((x) => x.kind !== "upload"))).catch(() => {}); }, 4000);
+    return () => clearInterval(t);
+  }, [anyRunning]);
   useEffect(() => {
     if (!cam) return;
     setFrame(null);
@@ -48,7 +57,8 @@ export default function Live() {
     try {
       await api(`/cameras/${cam}/${running ? "stop" : "start"}`, { method: "POST" });
       await loadCams();
-      if (!running) toast({ title: "Stream starting", body: current?.kind === "simulator" ? "Synthetic gate traffic. The first vehicle appears within a few seconds." : "Connecting to camera…" });
+      if (!running) toast({ title: "Stream starting", body: current?.kind === "simulator" ? "Synthetic demo traffic. The first vehicle appears within a few seconds."
+        : current?.kind === "folder" ? "Playing the recorded clips at real speed." : "Connecting to the camera." });
     } catch (e: any) { toast({ tone: "bad", title: "Could not change stream", body: e.message }); }
     finally { setBusy(false); }
   };
@@ -62,11 +72,11 @@ export default function Live() {
       <PageHeader icon={Radio} title="Live camera" subtitle="One lane, processed as it streams. Each vehicle becomes one record when it leaves the frame."
         actions={<>
           <select className="input !w-auto" value={cam} onChange={(e) => setCam(e.target.value)} aria-label="Camera">
-            {cams.map((c) => <option key={c.id} value={c.id}>{c.name}{c.running ? " ● live" : ""}</option>)}
+            {cams.map((c) => <option key={c.id} value={c.id}>{c.name}{c.kind === "folder" ? ` (${c.clips ?? 0} clips)` : ""}{c.running ? ", streaming" : ""}</option>)}
           </select>
           <button className={clsx("btn-ghost", big && "!border-brand/50 !text-brand")} onClick={() => setBigP(!big)} title="Large plate text"><Type size={16} />Large text</button>
           {can("operator") && cam && (
-            <button className={running ? "btn-danger" : "btn-primary"} onClick={toggle} disabled={busy}>
+            <button className={running ? "btn-danger" : "btn-primary"} onClick={toggle} disabled={busy || (!running && current?.kind === "folder" && !current?.clips)}>
               {busy ? <Spinner /> : running ? <Square size={15} /> : <Play size={15} />}{running ? "Stop stream" : "Start stream"}
             </button>
           )}
@@ -75,11 +85,13 @@ export default function Live() {
       <div className="grid xl:grid-cols-[1.55fr_1fr] gap-6">
         <div className="space-y-6">
           <div className="card overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-line">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-3 border-b border-line">
               <div className="flex items-center gap-2 text-sm font-medium"><Camera size={15} className="text-muted" />{current?.name ?? "No camera selected"}
                 <span className="text-xs text-muted font-normal">{current?.location}</span></div>
               <div className="flex items-center gap-2">
                 {running ? <Chip tone={stale ? "warn" : "bad"}><CircleDot size={11} className={!stale ? "" : ""} />{stale ? "Waiting for frames" : "REC"}</Chip> : <Chip>Offline</Chip>}
+                {current?.kind === "simulator" && <Chip tone="warn">Demo, synthetic</Chip>}
+                {running && current?.clip && <span className="text-xs text-muted max-w-[200px] truncate" title={current.clip}>Clip: <span className="font-mono">{current.clip}</span></span>}
                 {running && <span className="text-xs font-mono text-muted">{current?.fps ?? 0} fps processed</span>}
                 {frame && <button className="btn-subtle !p-1.5" onClick={() => imgWrap.current?.requestFullscreen?.()} aria-label="Fullscreen"><Maximize2 size={15} /></button>}
               </div>
@@ -88,7 +100,10 @@ export default function Live() {
               {frame ? <img src={`data:image/jpeg;base64,${frame}`} alt="Live camera frame with detections" className="w-full h-full object-contain" />
                 : running ? <div className="text-white/70 flex flex-col items-center gap-3"><Spinner size={26} /><span className="text-sm">{current?.stream_error || "Warming up models and connecting…"}</span></div>
                 : <div className="text-white/60 flex flex-col items-center gap-2 text-center px-6"><VideoOff size={30} /><span className="text-sm">Stream stopped.</span>
-                  <span className="text-xs text-white/40">{current?.kind === "simulator" ? "This camera is a built-in simulator that renders synthetic Indian plates under day, night, blur, oblique and two-row conditions." : "Start the stream to begin processing."}</span></div>}
+                  <span className="text-xs text-white/60 max-w-md">{current?.kind === "simulator" ? "Demo only. This camera renders synthetic Indian plates under day, night, blur, oblique and two-row conditions. It is not real footage."
+                    : current?.kind === "folder" && !current?.clips ? <>No recorded clips yet. Put real gate videos in <code className="font-mono">samples/videos</code>, or run <code className="font-mono">python scripts/fetch_samples.py commons</code>, then reload.</>
+                    : current?.kind === "folder" ? `Plays the ${current.clips} clip${current.clips === 1 ? "" : "s"} in samples/videos at real speed, in a loop. Frames are dropped when processing falls behind, as with a live camera.`
+                    : "Start the stream to begin processing."}</span></div>}
               {frame && <div className="absolute bottom-3 left-3 flex gap-2 text-[11px]">
                 {[["accepted_fast", "Fast path"], ["fallback_resolved", "Fallback"], ["review_pending", "Review"]].map(([k, l]) => (
                   <span key={k} className="rounded-md bg-black/60 text-white px-2 py-1 flex items-center gap-1.5"><span className={clsx("h-2 w-2 rounded-full", k === "accepted_fast" ? "bg-emerald-400" : k === "fallback_resolved" ? "bg-sky-400" : "bg-amber-400")} />{l}</span>))}
