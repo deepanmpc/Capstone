@@ -1,0 +1,2 @@
+DejaVu fonts are (c) Bitstream (Bitstream Vera license) and DejaVu changes are public domain.
+Redistribution is permitted; see https://dejavu-fonts.github.io/License.html

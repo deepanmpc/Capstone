@@ -1,0 +1,4 @@
+# Optional engines - install what you need, the pipeline auto-detects them
+ultralytics>=8.2        # YOLOv8n plate detector (set LPR_PLATE_WEIGHTS=/path/to/plate.pt). AGPL-3.0 - see docs
+paddleocr>=2.8          # native PaddleOCR reader (set LPR_OCR_ENGINE=paddle), plus paddlepaddle for your platform
+pytesseract>=0.3.10     # classical baseline A0 (needs the tesseract binary)

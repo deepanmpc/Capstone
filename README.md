@@ -1,0 +1,116 @@
+# PlateSense — Hybrid OCR-VLM License Plate Recognition
+
+Capstone implementation of **"Hybrid OCR-VLM Based License Plate Recognition System"**
+(KL University · Cluster A Software Systems Engineering · AI Systems for Visual Intelligence).
+
+Camera video or images go in. A lightweight OCR reads clear plates on a **fast path**. A frame is escalated to a
+**vision-language fallback** (Baidu Unlimited-OCR served by vLLM on the GPU node) only when the OCR confidence is
+low, the text breaks the **Indian registration grammar**, or frames of the same vehicle disagree. Readings are
+**fused across frames** and every pass is stored with **hash-verified evidence** on a searchable, role-based dashboard.
+
+```
+Camera/RTSP/video ─▶ Detect plate ─▶ Track (ByteTrack-style) ─▶ Crop · rectify · enhance ─▶ Primary OCR (PP-OCR)
+                                                                                            │
+                                     ┌──────────── valid ∧ conf ≥ τ ∧ consistent ───────────┤
+                                     ▼                                                      ▼ otherwise
+                                 Fast path                                     Fallback reader (VLM / local)
+                                     └────────────── Multi-frame fusion (weighted vote) ◀───┘
+                                                              │
+                                     Event store (SQLite/PostgreSQL + SHA-256 crops) ─▶ REST API + WebSocket ─▶ Dashboard
+```
+
+## What's in the box
+
+| Area | Where | Notes |
+|---|---|---|
+| Indian plate grammar + position-aware correction | `lpr/grammar.py` | Standard, Delhi category letter, BH series; strict HSRP mode; never invents a plate |
+| Plate detection | `lpr/detect.py` | YOLOv8 if `ultralytics` + weights are present, otherwise a training-free colour + PP-OCR-DB proposer |
+| Crop, 4-point rectification, CLAHE/unsharp/bilateral, two-row split | `lpr/prep.py` | |
+| Primary OCR | `lpr/ocr.py` | RapidOCR (PaddleOCR PP-OCR in ONNX, CPU / Apple Silicon), native PaddleOCR or Tesseract; per-character confidence |
+| Router (grammar · low_conf · disagree · corrected) | `lpr/router.py` | Report Listing 5.3 + two safety additions (see below) |
+| Fallback client + circuit breaker | `lpr/fallback.py` | OpenAI-compatible (vLLM / Ollama / LM Studio) with log-prob confidence; or a local multi-view re-reader when no GPU |
+| Tracker + direction | `lpr/tracker.py` | Two-stage ByteTrack-style association with motion prediction |
+| Fusion | `lpr/fusion.py` | Confidence-weighted per-character vote (report §4.3.2) |
+| Synthetic HSRP data (D3) | `lpr/synth.py` | Day / night / blur / oblique / two-row / dirty scenes and video passes |
+| Evaluation harness | `lpr/evaluate.py` | A1–A5 ablation, per-condition EM, τ sweep, route reasons, error list |
+| API | `api/` | FastAPI `/api/v1`, OpenAPI at `/api/docs`, RFC 9457 errors, WebSocket `/api/v1/stream`, Prometheus `/metrics` |
+| Store | `store/models.py` | `plate_event v1.0` schema, readings, reviews, watchlist, alerts, hash-chained audit log |
+| Dashboard | `web/` | React 18 + TypeScript + Tailwind, dark & light themes, keyboard review, responsive |
+
+### Dashboard pages
+**Overview** (KPIs, decisions per day, escalation reasons, traffic heatmap, health) · **Live gate** (camera feed with
+boxes, live event feed, large-text mode, alert sound) · **Search events** (partial plate, time, camera, status, CSV) ·
+**Event evidence drawer** (crop with SHA-256 check, rectified/enhanced images, decision path, per-character confidence,
+fusion shares, per-frame readings, review history, lineage, erasure) · **Recognition lab** (upload an image/video or a
+generated sample and watch every pipeline stage) · **Review queue** (A = confirm, C = correct, J/K = navigate) ·
+**Watchlist & alerts** · **Reports** (repeat visits, plate profile) · **Model evaluation** · **Settings** (thresholds,
+fallback provider + connection test, cameras incl. RTSP, users, retention, demo data) · **Audit log** (chain verification).
+
+## Run it
+
+### Quick start (laptop, incl. MacBook M2 8 GB)
+```bash
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+(cd web && npm ci && npm run build)
+uvicorn api.main:app --port 8000
+```
+Open http://localhost:8000 and sign in with `admin / admin123` (also `operator / operator123`, `viewer / viewer123` —
+change them in Settings → Users or with `LPR_ADMIN_PASSWORD` etc. before any pilot).
+
+Then: **Live gate → Start stream** runs the built-in camera simulator; **Settings → Data & system → Seed demo data**
+fills two weeks of history by running the real pipeline on synthetic plates; **Recognition lab** shows each step.
+
+Frontend hot-reload during development: `cd web && npm run dev` (proxies the API on :8000) → http://localhost:5173.
+
+### Docker
+```bash
+docker compose up -d --build
+```
+With the GPU fallback on the lab node (NVIDIA ≥ 16 GB, bf16): `docker compose --profile gpu up -d`.
+
+### Connecting the VLM fallback
+Settings → Fallback → *OpenAI-compatible VLM*, then **Save & test**.
+
+* **Lab GPU node (report design):** vLLM serving `baidu/Unlimited-OCR` → base URL `http://<gpu-node>:8000/v1`.
+* **Laptop:** any small vision model behind an OpenAI-compatible server, e.g. Ollama at `http://localhost:11434/v1`.
+  An 8 GB unified-memory Mac cannot hold a 3B-class VLM in BF16 next to the OS; use a 4-bit quantised model locally
+  and keep Unlimited-OCR on the GPU node.
+* **No GPU at all:** the default *local multi-view re-reader* keeps the hybrid pipeline working end-to-end (it re-reads
+  the crop under several transforms and votes). It is **not** a VLM and every event says which reader was used.
+
+### Real cameras
+Settings → Cameras → add `kind = rtsp`, `source = rtsp://user:pass@ip:554/Streaming/Channels/101` (credentials are
+never echoed back), set the entry/exit line position, then Start on the Live page. Reconnect uses exponential back-off ≤ 10 s.
+
+### Plate detector weights
+Train/fine-tune YOLOv8n on your plate boxes, `pip install ultralytics`, and start with
+`LPR_PLATE_WEIGHTS=/path/plate.pt`. Ultralytics is AGPL-3.0 — check the licence obligations for your release.
+
+## Tests
+```bash
+pytest -q        # 46 tests: grammar, router, fusion, fallback/circuit breaker, tracker, pipeline, API/RBAC/audit
+```
+
+## Design decisions beyond the report
+* **`corrected` route** — a valid mark that needed ≥ 2 look-alike substitutions is escalated, addressing the
+  "valid-but-wrong correction" error class in report Table 7.6.
+* **Dual-read consistency check** (switchable) — on the fast path a second, segmented OCR read must agree. It catches
+  confidently *dropped* characters (CTC collapsing `JJ` → `J`) that still parse as valid marks. On one synthetic set
+  (60 images, seed 42) it cut A4 silent errors from 1.7 % to 0 % but raised the fallback rate from 33 % to 48 %;
+  another synthetic run still showed 4.2 %, so treat it as a lever to tune on real data, not a solved problem.
+* **Strict HSRP grammar** (switchable) — 2-digit RTO and 4-digit number; rejects fragments such as `GJ80`.
+* **One event per pass** — fragment tracks are discarded and same-plate tracks within 8 s are merged.
+
+## About the numbers in the report
+The pipeline, tests and dashboard here are real; the figures in the draft report (e.g. 93.6 % EM on 1688 crops) must
+be produced from **your** frozen held-out set. Use **Model evaluation → Upload ZIP** (`labels.csv`: `filename,plate[,condition]`)
+to generate the A1–A5 table, per-condition accuracy and τ sweep, then copy them into Chapter 7. See `docs/EVALUATION.md`.
+
+More: `docs/TRACEABILITY.md` maps each REQ-ID in the report to code and tests.
+
+## Screenshots
+| | |
+|---|---|
+| ![Overview](docs/screenshots/overview.png) | ![Live gate](docs/screenshots/live.png) |
+| ![Recognition lab](docs/screenshots/recognition-lab.png) | ![Model evaluation](docs/screenshots/evaluation.png) |

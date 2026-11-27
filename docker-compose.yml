@@ -1,0 +1,35 @@
+# One-command deployment (REQ-Q-12).   docker compose up -d --build
+# GPU fallback (lab GPU node):          docker compose --profile gpu up -d
+services:
+  lpr:
+    build: .
+    ports: ["8000:8000"]
+    volumes: ["lpr-data:/data"]
+    environment:
+      LPR_JWT_SECRET: ${LPR_JWT_SECRET:-change-me-to-a-long-random-string}
+      LPR_ADMIN_PASSWORD: ${LPR_ADMIN_PASSWORD:-admin123}
+      LPR_OPERATOR_PASSWORD: ${LPR_OPERATOR_PASSWORD:-operator123}
+      LPR_VIEWER_PASSWORD: ${LPR_VIEWER_PASSWORD:-viewer123}
+      # Point the fallback at the GPU node (Settings -> Fallback can also change this at runtime)
+      LPR_VLM_URL: ${LPR_VLM_URL:-http://vlm:8000/v1}
+      LPR_VLM_MODEL: ${LPR_VLM_MODEL:-baidu/Unlimited-OCR}
+      LPR_VLM_KEY: ${LPR_VLM_KEY:-}
+    restart: unless-stopped
+
+  # Vision-language fallback served with vLLM's OpenAI-compatible API (report ADR-005).
+  # Needs an NVIDIA GPU with >= 16 GB and bf16. Pin the model revision for reproducibility.
+  vlm:
+    profiles: ["gpu"]
+    image: vllm/vllm-openai:latest
+    command: ["--model", "${LPR_VLM_MODEL:-baidu/Unlimited-OCR}", "--trust-remote-code", "--dtype", "bfloat16",
+              "--max-model-len", "4096", "--api-key", "${LPR_VLM_KEY:-local-key}"]
+    deploy:
+      resources:
+        reservations:
+          devices: [{ driver: nvidia, count: 1, capabilities: [gpu] }]
+    volumes: ["hf-cache:/root/.cache/huggingface"]
+    restart: unless-stopped
+
+volumes:
+  lpr-data:
+  hf-cache:
