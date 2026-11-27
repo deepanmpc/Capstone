@@ -52,7 +52,7 @@ function ImageResult({ r }: { r: any }) {
               <div className="text-xs text-muted">End-to-end {ms(r.total_ms)} · detection {ms(r.detect_ms)}</div>
             </div>
             {r.ground_truth && (
-              <div className={clsx("rounded border px-4 py-3", correct ? "border-ok/40 bg-ok/10" : "border-bad/40 bg-bad/10")}>
+              <div className={clsx("rounded border px-4 py-3", correct ? "border-ok/40 bg-t-ok" : "border-bad/40 bg-t-bad")}>
                 <div className="text-xs text-muted">{r.sample ? "True plate (from manifest)" : "Ground truth (synthetic)"}</div>
                 <div className="font-mono font-bold flex items-center gap-2">{r.ground_truth}{correct ? <Check size={16} className="text-ok" /> : <X size={16} className="text-bad" />}</div>
               </div>

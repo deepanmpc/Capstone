@@ -1,75 +1,87 @@
 # Design direction
 
-**Design read:** an operations console for campus gate security staff and the security office, in a plain
-"transport signage and printed log book" visual language. Dials: **ENERGY 1, RHYTHM 2, MOTION 1**.
+**Design read:** an official operations console for campus gate security staff and the security office. The
+look is a government or enterprise records system: a dark navy navigation rail, white working surfaces, plain
+type, status shown as labelled tags. Dials: **ENERGY 1, RHYTHM 2, MOTION 1**.
 
-The people using this are guards at a gate booth (glare, gloves, quick glances, night shifts) and an
-administrator checking records. The screen must answer one question fast: *which vehicle was this, and can I
-trust the reading?* Everything below follows from that.
+The people using it are guards at a gate booth (glare, gloves, quick glances, night shifts) and an
+administrator checking records. Every screen has to answer one question fast: *which vehicle was this, and can I
+trust the reading?*
 
 ## Identity motif
-The Indian HSRP number plate: black characters on a white plate, a hard black border, the blue IND strip.
-It is the one object every screen is about, so it is the only "decorated" element. Plates are rendered as real
-plates everywhere a registration appears; nothing else gets ornament.
+The Indian HSRP number plate: black characters on a white plate, a hard black border and the blue IND strip.
+Every screen is about this one object, so it is the only decorated element. A registration is always drawn as
+a real plate.
 
-## Colour (2 core + 1 accent, plus status)
+## Colour
 | Role | Light | Dark | Why |
 |---|---|---|---|
-| Paper | `#f5f4f0` | `#14161a` | Warm off-white reads like a log book and cuts glare at a booth; dark is for night shifts, not for looking "tech". |
-| Ink | `#17191e` | `#e7e6e1` | Near-black on paper, the same contrast as the plate itself. |
-| Accent: IND blue | `#1f4aa8` | `#7ea2f0` | Taken from the plate's IND strip. Used only for the current nav item, primary buttons and links. |
+| Navigation rail | `#0c1b33` | `#080e1b` | Deep navy reads as an institution, not a startup. It also separates "where am I" from "what am I working on". |
+| Page | `#eef1f6` | `#0b1220` | Cool grey keeps the white panels distinct without needing borders everywhere. |
+| Surface | `#ffffff` | `#111c30` | The working area. |
+| Ink / muted | `#101828` / `#475467` | `#e6ecf5` / `#a6b4ca` | Body text and secondary text, both AA or better on surface and page. |
+| Brand: IND blue | `#1e40af` | `#7da0f5` | From the plate's IND strip. Used for primary buttons, the selected segment, links and the brand series in charts. |
+| Accent: saffron | `#f59e0b` | `#f5a623` | Only for the current-page marker on the rail and the review badge. Used sparingly so it stays a signal. |
 
-Status colours are reserved for decision state and always ship with a text label and a glyph, never colour alone:
-fast path (green), fallback resolved (blue), needs review (amber), operator verified (teal).
-Chart series use the same four, validated for colour-vision deficiency with `validate_palette.js`.
+**Status** is reserved for decision state. It always comes with a text label and a glyph, never colour alone:
+fast path (green), fallback resolved (violet), needs review (amber), operator verified (sky), error (red).
+Each has a text shade (AA on its tint) and a pale tint for tags and KPI tiles. Chart series use separate,
+slightly brighter shades, validated for colour-vision deficiency and for contrast in both themes with the
+dataviz skill's `validate_palette.js`. Violet is used for fallback, not teal, because teal and green failed the
+CVD separation check.
 
-No gradients, glows, glass, orbs or grid backgrounds: none of them help a guard read a plate.
+There are no gradients, glows, glass, orbs or grid backgrounds.
 
 ## Type
-- **IBM Plex Sans** for the interface: engineered, plain, excellent tabular figures for counts and times,
-  and it reads as infrastructure rather than as a startup.
-- **IBM Plex Mono** for plate strings, IDs and hashes: fixed width keeps characters aligned so `0`/`O` and
+- **Public Sans** for the interface. It is the US government's open typeface for public services: neutral,
+  official, with tabular figures for counts and times.
+- **IBM Plex Mono** for plate strings, IDs and hashes. Fixed width keeps characters aligned, so `0`/`O` and
   `8`/`B` can be compared column by column, which is the core review task.
-- Labels are sentence case. No wide-tracked uppercase eyebrows.
+- Page titles are 28 px bold. Labels are sentence case. The only uppercase text is the three section labels on
+  the navy rail (Monitor, Records, Administer), set small with light tracking the way printed registers do it.
 
 ## Shape and depth
-- Radius scale: 4 px (tags, inputs, buttons), 6 px (panels). No pills except the on/off switch.
-- Depth comes from 1 px rules and paper vs surface tone. Shadows only on things that float above the page
-  (drawer, modal, toast), because those really are above it.
+- Radius: 8 px for inputs, buttons and rows, 12 px for panels, full for status tags.
+- Panels have a soft two-layer shadow so they sit clearly on the grey page, as in most enterprise consoles.
+  The drawer, dialogs and toasts float higher.
 
 ## Layout
-- Each screen names its job in the heading and puts the deciding information first.
-- Overview leads with what needs a person (review queue, open alerts, latest passes); totals are a single
-  quiet strip of figures, not a row of icon cards.
-- Chart titles are the question they answer.
-- Tables put the plate first, because the plate is what the operator is deciding about.
+- Left rail has the wordmark, sectioned navigation with count badges (open alerts in red, review queue in
+  saffron) and the project credit. The top bar has one search box (a plate opens Search passes, anything else
+  goes to Ask the records), live connection state, sound, theme and the signed-in user.
+- **Overview** follows the "Needs attention / health / figures" pattern of a production console:
+  1. *Needs attention*: deny-list and watch-list hits, the review backlog, a tripped fallback breaker, camera
+     errors and a fallback rate over target. Each row has a severity tag (Critical, Warning, Info) and one action.
+  2. *Gate health*: every camera, the primary OCR, the fallback reader, the assistant and live updates, each
+     with a plain status tag.
+  3. Four tinted figure tiles (passes with a sparkline, auto-accept rate, fallback rate against its 25 % target,
+     review backlog), then the charts and tables.
+- Chart titles are the question they answer. Tables put the plate first.
 
 ## Motion
-Hover and pressed states only. No entrance animations, no pulsing dots. The only moving things are the live
-camera frame and a spinner while work is actually running. `prefers-reduced-motion` is respected.
+Hover and pressed states only. No entrance animations. The only moving things are the live camera frame, the
+live dot and a spinner while work is actually running. `prefers-reduced-motion` is respected.
 
 ## Copy
 Plain, specific, no em dashes, no decorative arrows, no buzzwords. Empty states say why they are empty and the
 one action that fills them. Synthetic demo data is labelled as synthetic wherever it is shown.
 
-## Delivery check (anti-slop gate)
-Checked on the running app with Playwright and axe-core 4.10, all 10 pages, at 1440 px light, 1440 px dark and
+## Left out of the reference dashboards on purpose
+"Upgrade to Pro" panels, gradient "AI" buttons, 3D illustrations and decorative avatars. They are marketing
+elements, and a gate console has nothing to sell.
+
+## Delivery check
+Checked on the running app with Playwright and axe-core 4.10: all 10 pages at 1440 px light, 1440 px dark and
 iPhone 13 light.
 
 | Rule | Result | Evidence |
 |---|---|---|
-| R-02 no em dashes in UI copy | PASS | `grep -r "—" web/src` returns nothing |
-| R-03 mobile layout | PASS | no card wider than the screen, no overflow of `main`, 44 px targets on touch screens (`pointer: coarse`) |
-| R-25 contrast, R-39 names and semantics | PASS | axe `wcag2a` + `wcag2aa`: 0 violations on every page in all three modes |
-| R-27 states | PASS | each data view has loading, empty (why plus the action that fills it) and error states |
-| R-32 keyboard | PASS | visible focus ring; Escape closes the drawer, dialogs and the phone menu, focus returns to the trigger |
-| R-34 themes | PASS | light and dark both checked by axe; theme follows the OS until the user picks one |
-| R-17 / R-38 honest data | PASS | figures come from the database; synthetic (demo or simulator) passes are counted and labelled on the overview |
-| R-01, R-07, R-10, R-13 decoration | PASS | no gradients, glows, glass, orbs or grid backgrounds |
-| R-04 icons | PASS | no sparkle or magic icons; icons kept only in the nav and on actions where they depict the thing |
-| R-06 type | PASS | IBM Plex Sans / Mono with reasons above; no wide-tracked uppercase labels |
-| R-08 arrows | PASS | no decorative arrows on buttons; `→` remains only where it means "was corrected to" |
-| R-11 radius, R-12 shadow | PASS | 4 / 6 px scale; shadows only on the drawer, dialogs and toasts |
-| R-14 / R-05 layout | PASS | overview leads with "Needs a person" and latest passes; one figure strip instead of identical icon cards |
-| R-19 motion | PASS | no entrance or pulsing animations; only the spinner and the live frame move |
-| R-29 palette | PASS | paper, ink, one blue accent, plus four validated status colours |
+| No em dashes in UI copy | PASS | `grep -r "—" web/src` returns nothing |
+| Mobile layout | PASS | no card wider than the screen, no overflow of `main`, 44 px targets on touch screens |
+| Contrast, names and semantics | PASS | axe `wcag2a` + `wcag2aa`: 0 violations on every page in all three modes |
+| States | PASS | each data view has loading, empty (why, plus the action that fills it) and error states |
+| Keyboard | PASS | visible focus ring; Escape closes the drawer, dialogs and the phone menu, and focus returns to the trigger |
+| Themes | PASS | light and dark both checked by axe; theme follows the OS until the user picks one |
+| Honest data | PASS | figures come from the database; synthetic passes are counted and labelled on the overview |
+| Decoration | PASS | no gradients, glows, glass, orbs or grid backgrounds; no sparkle or magic icons |
+| Palette | PASS | navy, white, one blue brand, one saffron marker, and five validated status colours |

@@ -97,7 +97,7 @@ export default function Watchlist() {
     <div>
       <PageHeader icon={ShieldAlert} title="Watchlist and alerts"
         subtitle="Deny- and watch-listed vehicles raise an on-screen alert within seconds of a fused read (REQ-F-17)." />
-      {err && <div className="mb-4 rounded border border-bad/30 bg-bad/10 text-bad text-sm px-3 py-2" role="alert">{err}</div>}
+      {err && <div className="mb-4 rounded border border-bad/30 bg-t-bad text-bad text-sm px-3 py-2" role="alert">{err}</div>}
 
       <div className="grid gap-6 xl:grid-cols-[1.25fr_1fr]">
         <div className="space-y-6 min-w-0">

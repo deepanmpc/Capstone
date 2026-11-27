@@ -148,7 +148,7 @@ function FallbackTab({ s, set, save, saving }: { s: any; set: (f: (d: any) => an
               {testing ? <Spinner /> : <PlugZap size={16} />}Save & test</button>
           </div>
           {result && (
-            <div className={clsx("mt-4 rounded border p-3 text-sm space-y-1", result.ok ? "border-ok/30 bg-ok/10" : "border-bad/30 bg-bad/10")} role="status">
+            <div className={clsx("mt-4 rounded border p-3 text-sm space-y-1", result.ok ? "border-ok/30 bg-t-ok" : "border-bad/30 bg-t-bad")} role="status">
               {result.ok ? (<>
                 <div className="font-medium text-ok">Fallback responded in {ms(result.latency_ms)}</div>
                 <div className="font-mono text-xs">read “{result.text || "∅"}” (expected {result.expected}) · conf {result.conf} via {result.conf_source}</div>
@@ -482,7 +482,7 @@ export default function Settings() {
           { value: "users", label: "Users" },
           { value: "data", label: "Data and system" },
         ]} />} />
-      {err && <div className="mb-4 rounded border border-bad/30 bg-bad/10 text-bad text-sm px-3 py-2" role="alert">{err}</div>}
+      {err && <div className="mb-4 rounded border border-bad/30 bg-t-bad text-bad text-sm px-3 py-2" role="alert">{err}</div>}
       {(tab === "pipeline" || tab === "fallback" || tab === "assistant") && !s ? (
         <div className="grid gap-6 xl:grid-cols-2"><div className="skeleton h-96" /><div className="skeleton h-96" /></div>
       ) : tab === "pipeline" ? <PipelineTab s={s} set={(f) => setS((d: any) => f(d))} save={safeSave} saving={saving} />

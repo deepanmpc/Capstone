@@ -21,19 +21,21 @@ export function Plate({ display, size = "md", valid = true, commercial = false, 
 
 /* ---------------------------------------------------------------- tags */
 const TONE: Record<string, string> = {
-  ok: "text-ok border-ok/40", vlm: "text-vlm border-vlm/40", warn: "text-warn border-warn/50",
-  info: "text-info border-info/40", bad: "text-bad border-bad/50", muted: "text-muted border-line", brand: "text-brand border-brand/40",
+  ok: "text-ok bg-t-ok border-ok/25", vlm: "text-vlm bg-t-vlm border-vlm/25", warn: "text-warn bg-t-warn border-warn/30",
+  info: "text-info bg-t-info border-info/25", bad: "text-bad bg-t-bad border-bad/30", muted: "text-muted bg-raised border-line",
+  brand: "text-brand bg-t-brand border-brand/25",
 };
+const TINT: Record<string, string> = { ok: "bg-t-ok", vlm: "bg-t-vlm", warn: "bg-t-warn", info: "bg-t-info", bad: "bg-t-bad", brand: "bg-t-brand" };
 // status = colour + shape + text, so it never relies on colour alone
 const STATUS_GLYPH: Record<string, string> = { accepted_fast: "●", fallback_resolved: "◆", review_pending: "▲", operator_corrected: "■" };
 
 export function Chip({ tone = "muted", children, className, title }: { tone?: string; children: ReactNode; className?: string; title?: string }) {
-  return <span title={title} className={clsx("chip bg-surface", TONE[tone], className)}>{children}</span>;
+  return <span title={title} className={clsx("chip", TONE[tone], className)}>{children}</span>;
 }
 
 export function StatusChip({ status, className }: { status: string; className?: string }) {
   const m = STATUS_META[status] ?? { label: status, tone: "muted", desc: "" };
-  return <Chip tone={m.tone} className={className} title={m.desc}><span aria-hidden className="text-[9px] leading-none">{STATUS_GLYPH[status] ?? "○"}</span>{m.label}</Chip>;
+  return <Chip tone={m.tone} className={className} title={m.desc}><span aria-hidden className="text-[8px] leading-none">{STATUS_GLYPH[status] ?? "○"}</span>{m.label}</Chip>;
 }
 
 export function ReasonChip({ reason }: { reason: string }) {
@@ -85,9 +87,9 @@ export function CharConf({ text, conf, fixes = [] }: { text: string; conf?: numb
 /* ---------------------------------------------------------------- layout bits */
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode; icon?: unknown }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 pb-5 mb-6 border-b border-line">
+    <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 mb-6">
       <div className="min-w-0">
-        <h1 className="text-[22px] font-semibold leading-tight">{title}</h1>
+        <h1 className="text-[28px] font-bold leading-tight tracking-[-0.01em]">{title}</h1>
         {subtitle && <p className="text-sm text-muted mt-1 max-w-2xl">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2 max-w-full min-w-0">{actions}</div>}
@@ -101,33 +103,34 @@ export function Card({ title, subtitle, actions, children, className, pad = true
   return (
     <section className={clsx("card", className)}>
       {(title || actions) && (
-        <header className="flex flex-wrap items-start justify-between gap-3 px-4 pt-3.5 pb-3">
+        <header className="flex flex-wrap items-start justify-between gap-3 px-5 pt-4 pb-3">
           <div className="min-w-0">
-            {title && <h2 className="text-sm font-semibold">{title}</h2>}
+            {title && <h2 className="text-[15px] font-semibold">{title}</h2>}
             {subtitle && <p className="text-xs text-muted mt-0.5">{subtitle}</p>}
           </div>
           {actions}
         </header>
       )}
-      <div className={clsx(pad && "px-4 pb-4", !title && !actions && pad && "pt-4")}>{children}</div>
+      <div className={clsx(pad && "px-5 pb-5", !title && !actions && pad && "pt-5")}>{children}</div>
     </section>
   );
 }
 
-/** A single labelled figure. Used in strips, not as a row of identical icon cards. */
-export function Kpi({ label, value, hint, tone }: { label: string; value: ReactNode; hint?: ReactNode; icon?: unknown; tone?: string; trend?: ReactNode }) {
+/** One labelled figure, shown as a tile. A tone tints the tile only when the figure is about that status. */
+export function Kpi({ label, value, hint, tone, extra }: { label: string; value: ReactNode; hint?: ReactNode; icon?: unknown; tone?: string; trend?: ReactNode; extra?: ReactNode }) {
   return (
-    <div className="min-w-0">
-      <div className="text-xs text-muted">{label}</div>
-      <div className={clsx("text-2xl font-semibold tnum leading-tight mt-0.5", tone === "bad" && "text-bad", tone === "warn" && "text-warn")}>{value}</div>
-      {hint && <div className="text-xs text-muted mt-0.5">{hint}</div>}
+    <div className={clsx("min-w-0 rounded-md border border-line p-4 flex flex-col", tone && TINT[tone] ? TINT[tone] : "bg-surface")} style={{ boxShadow: "var(--shadow)" }}>
+      <div className="text-[13px] font-medium text-muted">{label}</div>
+      <div className={clsx("text-[26px] font-bold tnum leading-tight mt-1", tone === "bad" && "text-bad", tone === "warn" && "text-warn")}>{value}</div>
+      {hint && <div className="text-xs text-muted mt-1">{hint}</div>}
+      {extra && <div className="mt-3">{extra}</div>}
     </div>
   );
 }
 
-/** Horizontal strip of figures separated by rules. */
+/** A row of figure tiles. */
 export function FigureStrip({ children }: { children: ReactNode }) {
-  return <div className="card flex flex-wrap [&>*]:flex-1 [&>*]:min-w-[150px] [&>*]:px-4 [&>*]:py-3 [&>*]:border-line [&>*+*]:border-l">{children}</div>;
+  return <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">{children}</div>;
 }
 
 export function Empty({ title, children, action }: { icon?: unknown; title: string; children?: ReactNode; action?: ReactNode }) {
@@ -148,12 +151,12 @@ export function Segmented<T extends string>({ value, onChange, options, size = "
   value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode; title?: string }[]; size?: "sm" | "md"; label?: string;
 }) {
   return (
-    <div className="inline-flex max-w-full overflow-x-auto border border-line rounded bg-surface" role="group" aria-label={label}>
+    <div className="inline-flex max-w-full overflow-x-auto border border-line rounded bg-surface p-0.5 gap-0.5" role="group" aria-label={label}>
       {options.map((o, i) => (
         <button key={o.value} type="button" aria-pressed={value === o.value} title={o.title} onClick={() => onChange(o.value)}
           className={clsx("shrink-0 whitespace-nowrap font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10",
-            size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm", i > 0 && "border-l border-line",
-            value === o.value ? "bg-ink text-bg" : "text-muted hover:text-ink hover:bg-raised")}>
+            "rounded-[6px]", size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1 text-sm",
+            value === o.value ? "bg-brand text-brand-ink" : "text-muted hover:text-ink hover:bg-raised")}>
           {o.label}
         </button>
       ))}

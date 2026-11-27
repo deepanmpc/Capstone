@@ -25,35 +25,40 @@ export default function Login({ onLogin }: { onLogin: (u: User) => void }) {
   };
 
   return (
-    <main className="min-h-full grid lg:grid-cols-[1fr_440px]">
-      <section className="hidden lg:flex flex-col justify-between px-14 py-12 border-r border-line">
+    <main className="min-h-full grid lg:grid-cols-[minmax(0,1fr)_480px]">
+      <section className="hidden lg:flex flex-col justify-between px-14 py-12 bg-nav text-nav-ink">
         <div>
-          <p className="text-sm text-muted">Capstone project, KL University</p>
-          <h1 className="mt-2 text-[34px] leading-tight font-semibold max-w-xl">Hybrid OCR-VLM licence plate recognition for the campus gate</h1>
+          <div className="flex items-center gap-3">
+            <span className="plate" style={{ fontSize: 13 }} aria-hidden><span className="ind" style={{ fontSize: 6, padding: "0 3px" }}>I<br />N<br />D</span><span style={{ padding: "4px 7px" }}>LPR</span></span>
+            <span className="text-white font-bold text-lg">PlateSense</span>
+          </div>
+          <p className="mt-14 text-sm font-semibold uppercase tracking-[0.06em] text-accent">Capstone project, KL University</p>
+          <h1 className="mt-3 text-[38px] leading-[1.15] font-bold text-white max-w-xl">Hybrid OCR-VLM licence plate recognition for the campus gate</h1>
         </div>
 
         <figure className="max-w-xl">
           <div className="flex flex-wrap items-center gap-4">
             <Plate display="TN 10 CD 4S67" size="lg" valid={false} />
-            <span className="text-muted text-sm" aria-hidden>becomes</span>
+            <span className="text-nav-faint text-sm" aria-hidden>becomes</span>
             <Plate display="TN 10 CD 4567" size="lg" />
           </div>
-          <figcaption className="mt-4 text-sm text-muted leading-relaxed">
-            The fast OCR read an <span className="font-mono text-ink">S</span> where Indian plate rules require a digit.
+          <figcaption className="mt-4 text-sm text-nav-ink leading-relaxed">
+            The fast OCR read an <span className="font-mono text-white">S</span> where Indian plate rules require a digit.
             The system does not trust a confident read that breaks the format: it sends the plate to the stronger reader,
             checks the answer against the same rules, and stores the crop, the reason and both readings so the decision
             can be audited later.
           </figcaption>
         </figure>
 
-        <p className="text-xs text-faint">Team 2300033016 · 2300033731 · 2300032458 · 2300032731 · Guide: Dr. Thummala Purnima</p>
+        <p className="text-xs text-nav-faint">Team 2300033016 · 2300033731 · 2300032458 · 2300032731 · Guide: Dr. Thummala Purnima</p>
       </section>
 
-      <section className="flex items-center justify-center p-6 bg-surface lg:bg-bg">
-        <form onSubmit={submit} className="w-full max-w-sm space-y-5" aria-labelledby="signin-title">
+      <section className="flex items-center justify-center p-6 bg-bg">
+        <form onSubmit={submit} className="card w-full max-w-sm space-y-5 p-7" aria-labelledby="signin-title">
           <div>
             <p className="lg:hidden text-sm text-muted mb-1">PlateSense, campus gate records</p>
-            <h2 id="signin-title" className="text-xl font-semibold">Sign in to the gate console</h2>
+            <h2 id="signin-title" className="text-2xl font-bold">Sign in</h2>
+            <p className="text-sm text-muted mt-1">Gate console for security staff and administrators</p>
           </div>
           <div className="space-y-3">
             <label className="block"><span className="label">Username</span>

@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { useApp } from "../App";
 import { assistantStatus } from "../components/AskImage";
 import { Card, Chip, ConfBar, Empty, PageHeader, Plate, Spinner, StatusChip, useToast } from "../components/ui";
@@ -134,11 +135,12 @@ export default function Ask() {
   const input = useRef<HTMLInputElement>(null);
 
   const loadRules = () => api<any[]>("/assistant/rules").then(setRules).catch(() => setRules([]));
-  useEffect(() => {
-    assistantStatus().then(setStatus); loadRules();
-    const q = new URLSearchParams(location.search).get("q");   // handed over from Search passes
+  const loc = useLocation();
+  useEffect(() => { assistantStatus().then(setStatus); loadRules(); }, []);
+  useEffect(() => {   // questions handed over from the top search box or from Search passes
+    const q = new URLSearchParams(loc.search).get("q");
     if (q) ask(q);
-  }, []);
+  }, [loc.search]);
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [turns]);
 
   const ask = async (q: string, e?: FormEvent) => {

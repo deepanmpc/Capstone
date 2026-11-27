@@ -51,7 +51,7 @@ function RunResult({ run }: { run: any }) {
   return (
     <div className="space-y-6">
       {synthetic && (
-        <div className="flex gap-3 rounded-md border border-warn/30 bg-warn/10 p-4 text-sm">
+        <div className="flex gap-3 rounded-md border border-warn/30 bg-t-warn p-4 text-sm">
           <AlertTriangle size={18} className="text-warn shrink-0 mt-0.5" />
           <div><b className="text-warn">Synthetic D3 smoke test.</b> <span className="text-muted">These plates are rendered by the project's own generator.
             They check that every stage works and show the <i>shape</i> of the ablation. They are <b>not</b> evidence for the report.

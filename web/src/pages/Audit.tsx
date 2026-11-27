@@ -54,7 +54,7 @@ export default function Audit() {
         actions={<button className="btn-primary" onClick={runVerify} disabled={verifying}>{verifying ? <Spinner /> : <Link2 size={16} />}Verify chain</button>} />
 
       {verify && (
-        <div className={`mb-6 flex items-start gap-3 rounded-md border p-4 ${verify.ok ? "border-ok/30 bg-ok/10" : "border-bad/30 bg-bad/10"}`} role="status">
+        <div className={`mb-6 flex items-start gap-3 rounded-md border p-4 ${verify.ok ? "border-ok/30 bg-t-ok" : "border-bad/30 bg-t-bad"}`} role="status">
           {verify.ok ? <ShieldCheck className="text-ok shrink-0" /> : <ShieldX className="text-bad shrink-0" />}
           <div className="min-w-0">
             <p className={`font-semibold ${verify.ok ? "text-ok" : "text-bad"}`}>

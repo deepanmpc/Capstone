@@ -90,7 +90,7 @@ export default function Review() {
             <div className="overflow-y-auto divide-y divide-line">
               {queue.map((e, i) => (
                 <button key={e.id} onClick={() => setIdx(i)} className={clsx("w-full text-left px-4 py-3 flex items-center gap-3", i === idx ? "bg-brand/10 border-l-2 border-brand" : "hover:bg-raised border-l-2 border-transparent")}>
-                  <div className="flex-1 min-w-0"><Plate display={e.plate_display} size="sm" valid={e.valid} /><div className="text-[11px] text-muted mt-1">{e.camera_name} · {fmtAgo(e.first_seen)}</div></div>
+                  <div className="flex-1 min-w-0"><Plate display={e.plate_display} size="sm" valid={e.valid} /><div className="text-[11px] text-muted mt-1 truncate" title={e.camera_name}>{e.camera_name} · {fmtAgo(e.first_seen)}</div></div>
                   <ReasonChip reason={e.route_reason} />
                 </button>
               ))}

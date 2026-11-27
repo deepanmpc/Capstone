@@ -2,46 +2,61 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Tokens: see /DESIGN.md. Light is the default (daylight booth, printed logs); dark is for night shifts. */
+/* Tokens: see /DESIGN.md ("official console"). Light is the default; dark keeps the same structure for night shifts. */
 :root,
 [data-theme="light"] {
-  --bg: 245 244 240;        /* paper */
-  --surface: 255 255 255;
-  --raised: 239 238 233;
-  --line: 214 212 205;
-  --ink: 23 25 30;
-  --muted: 84 87 96;
-  --faint: 104 108 117;     /* still >= 4.5:1 on paper */
-  --brand: 31 74 168;       /* IND-strip blue, the one accent */
+  --bg: 238 241 246;         /* cool grey page */
+  --surface: 255 255 255;    /* cards */
+  --raised: 245 247 250;     /* table heads, hovers, inset areas */
+  --line: 221 227 236;
+  --ink: 16 24 40;
+  --muted: 71 84 103;
+  --faint: 102 112 133;      /* >= 4.5:1 on white */
+  --brand: 30 64 175;        /* navy blue: primary actions, links, current page */
   --brand-ink: 255 255 255;
-  /* status text colours (>= 4.5:1 on white) */
-  --ok: 30 103 62;
-  --vlm: 31 74 168;
-  --warn: 133 84 10;
-  --info: 7 104 120;
-  --bad: 168 32 32;
-  /* status fills for charts (validated: dataviz validate_palette.js, light, #ffffff) */
-  --c-ok: #2f7d4f; --c-vlm: #1f4aa8; --c-warn: #b7791f; --c-info: #0b8aa0; --c-seq: 31 74 168; --c-neutral: #9a9da5;
+  --accent: 245 158 11;      /* saffron: the one accent, current-page marker only */
+  --nav: 12 27 51;           /* sidebar */
+  --nav-ink: 203 213 230;
+  --nav-faint: 133 150 178;
+  --nav-hover: 255 255 255;
+  /* status text (>= 4.5:1 on white) */
+  --ok: 21 128 61;
+  --vlm: 109 40 217;
+  --warn: 180 83 9;
+  --info: 3 105 161;
+  --bad: 185 28 28;
+  /* status tints for metric tiles and badges */
+  --t-ok: 236 253 243; --t-vlm: 245 241 255; --t-warn: 255 247 235; --t-info: 236 246 255; --t-bad: 254 242 242; --t-brand: 239 243 255;
+  /* chart series (validated with validate_palette.js on #ffffff) */
+  --c-ok: #16a34a; --c-vlm: #6d28d9; --c-warn: #d97706; --c-info: #0284c7; --c-seq: 30 64 175; --c-neutral: #98a2b3;
+  --shadow: 0 1px 2px rgb(16 24 40 / 0.06), 0 1px 3px rgb(16 24 40 / 0.04);
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --bg: 20 22 26;
-  --surface: 27 30 35;
-  --raised: 36 40 46;
-  --line: 54 59 67;
-  --ink: 231 230 225;
-  --muted: 168 171 179;
-  --faint: 142 146 155;
-  --brand: 126 162 240;
-  --brand-ink: 12 18 32;
-  --ok: 104 190 138;
-  --vlm: 126 162 240;
-  --warn: 226 172 84;
-  --info: 86 196 204;
-  --bad: 240 128 124;
-  /* validated against #1b1e23 */
-  --c-ok: #3f9b66; --c-vlm: #5b82e0; --c-warn: #c98a2b; --c-info: #2aa3ad; --c-seq: 126 162 240; --c-neutral: #6b707a;
+  --bg: 11 18 32;
+  --surface: 17 28 48;
+  --raised: 24 37 61;
+  --line: 38 54 82;
+  --ink: 230 236 245;
+  --muted: 166 180 202;
+  --faint: 140 156 182;
+  --brand: 125 160 245;
+  --brand-ink: 9 18 38;
+  --accent: 245 166 35;
+  --nav: 8 14 27;
+  --nav-ink: 198 209 228;
+  --nav-faint: 128 145 173;
+  --nav-hover: 255 255 255;
+  --ok: 92 196 134;
+  --vlm: 170 150 250;
+  --warn: 236 168 82;
+  --info: 110 180 240;
+  --bad: 245 130 130;
+  --t-ok: 18 46 40; --t-vlm: 36 32 70; --t-warn: 52 38 20; --t-info: 16 40 62; --t-bad: 58 24 30; --t-brand: 24 36 72;
+  /* validated against #111c30 */
+  --c-ok: #2f9e5b; --c-vlm: #8b6cf0; --c-warn: #cf8a2e; --c-info: #3b8fd9; --c-seq: 125 160 245; --c-neutral: #5b6b85;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3);
   color-scheme: dark;
 }
 
@@ -57,24 +72,24 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 .grid > * { min-width: 0; }
 
 @layer components {
-  .card { @apply bg-surface border border-line rounded-md; }
+  .card { @apply bg-surface border border-line rounded-md; box-shadow: var(--shadow); }
   .h-title { @apply text-sm font-semibold text-ink; }
-  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded px-3 py-1.5 text-sm font-medium border transition-colors
+  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded px-3 py-1.5 text-sm font-semibold border transition-colors
          focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:ring-offset-bg
          disabled:opacity-50; }
   .btn-primary { @apply btn bg-brand text-brand-ink border-brand hover:bg-brand/90 active:bg-brand/80; }
   .btn-ghost { @apply btn bg-surface text-ink border-line hover:bg-raised active:bg-line/60; }
   .btn-subtle { @apply btn border-transparent text-muted hover:text-ink hover:bg-raised active:bg-line/60; }
-  .btn-danger { @apply btn bg-surface text-bad border-bad/50 hover:bg-bad/10 active:bg-bad/15; }
-  .input { @apply w-full rounded bg-surface border border-line px-2.5 py-1.5 text-sm text-ink placeholder:text-faint
-           focus:outline-none focus:ring-2 focus:ring-brand/60 focus:border-brand; }
+  .btn-danger { @apply btn bg-surface text-bad border-bad/40 hover:bg-bad/10 active:bg-bad/15; }
+  .input { @apply w-full rounded bg-surface border border-line px-3 py-1.5 text-sm text-ink placeholder:text-faint
+           focus:outline-none focus:ring-2 focus:ring-brand/40 focus:border-brand; }
   .label { @apply block text-[13px] font-medium text-muted mb-1; }
-  .chip { @apply inline-flex items-center gap-1.5 rounded-[3px] px-1.5 py-px text-xs font-medium border whitespace-nowrap; }
-  .kbd { @apply inline-flex items-center justify-center min-w-[1.3rem] h-[1.3rem] px-1 rounded-[3px] border border-line bg-raised font-mono text-[11px] text-muted; }
+  .chip { @apply inline-flex items-center gap-1.5 rounded-full px-2 py-px text-xs font-medium border whitespace-nowrap; }
+  .kbd { @apply inline-flex items-center justify-center min-w-[1.3rem] h-[1.3rem] px-1 rounded border border-line bg-raised font-mono text-[11px] text-muted; }
   .table-base { @apply w-full text-sm; }
-  .table-base th { @apply text-left text-xs font-medium text-muted px-4 py-2 border-b border-line bg-raised/50 whitespace-nowrap; }
+  .table-base th { @apply text-left text-xs font-semibold text-muted px-4 py-2.5 border-b border-line bg-raised whitespace-nowrap; }
   .table-base td { @apply px-4 py-2.5 border-b border-line/70; }
-  .table-base tbody tr { @apply hover:bg-raised/60 transition-colors; }
+  .table-base tbody tr { @apply hover:bg-raised/70 transition-colors; }
   .skeleton { @apply animate-pulse rounded bg-raised; }
 }
 
@@ -94,7 +109,7 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 }
 .plate.commercial { background: #f8cf2c; }
 .plate .ind {
-  background: #1f4aa8; color: #fff; font-family: "IBM Plex Sans", sans-serif; font-weight: 700;
+  background: #1e40af; color: #fff; font-family: "Public Sans", sans-serif; font-weight: 700;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   border-radius: 3px 0 0 3px; letter-spacing: 0; line-height: 1.05;
 }
@@ -105,7 +120,7 @@ button:disabled, [aria-disabled="true"] { cursor: not-allowed; }
 ::-webkit-scrollbar-track { background: transparent; }
 
 .recharts-tooltip-wrapper .recharts-default-tooltip {
-  background: rgb(var(--surface)) !important; border: 1px solid rgb(var(--line)) !important; border-radius: 4px; color: rgb(var(--ink));
+  background: rgb(var(--surface)) !important; border: 1px solid rgb(var(--line)) !important; border-radius: 8px; color: rgb(var(--ink));
 }
 .recharts-text { fill: rgb(var(--muted)); font-size: 11px; }
 .recharts-cartesian-grid line { stroke: rgb(var(--line)); }
